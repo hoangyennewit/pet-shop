@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  output: "standalone",
+  outputFileTracingRoot: path.join(process.cwd(), "../../"),
   turbopack: {
     rules: {
       "*.css": {
