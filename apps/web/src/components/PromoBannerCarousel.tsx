@@ -34,9 +34,10 @@ export function PromoBannerCarousel() {
         style={{ transform: `translateX(-${current * 100}%)` }}
       >
         {BANNERS.map((banner, idx) => (
-          <div
+          <Link
             key={banner.id}
-            className="relative aspect-[16/5.4] min-w-full bg-orange-50"
+            href={banner.ctaHref}
+            className="relative block aspect-[16/5.4] min-w-full bg-orange-50"
           >
             <Image
               src={banner.image}
@@ -46,13 +47,7 @@ export function PromoBannerCarousel() {
               sizes="(max-width: 1152px) 100vw, 1152px"
               className="object-cover"
             />
-            <Link
-              href={banner.ctaHref}
-              className="absolute bottom-3 right-3 rounded-lg bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-orange-950 shadow transition hover:bg-amber-400 sm:bottom-5 sm:right-6 sm:px-5 sm:py-2 sm:text-sm"
-            >
-              {banner.ctaText}
-            </Link>
-          </div>
+          </Link>
         ))}
       </div>
 

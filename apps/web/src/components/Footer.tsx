@@ -31,8 +31,8 @@ export function Footer() {
           <h3 className="text-sm font-bold text-gray-900">Tài khoản</h3>
           <ul className="mt-3 space-y-2 text-sm text-gray-600">
             <li><Link href="/profile" className="hover:text-orange-600">Thông tin cá nhân</Link></li>
-            <li><Link href="/admin/products" className="hover:text-orange-600">Admin: Quản lý sản phẩm</Link></li>
-            <li><Link href="/admin/categories" className="hover:text-orange-600">Admin: Quản lý danh mục</Link></li>
+            <li><Link href="/cart" className="hover:text-orange-600">Giỏ hàng của tôi</Link></li>
+            <li><Link href="/login" className="hover:text-orange-600">Đăng nhập</Link></li>
           </ul>
         </div>
 

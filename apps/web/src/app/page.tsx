@@ -1,20 +1,37 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Navbar } from "@/components/Navbar";
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
+import { useCart } from "@/context/CartContext";
 import { Footer } from "@/components/Footer";
 import { PromoBannerCarousel } from "@/components/PromoBannerCarousel";
 import { HeroFinder, type FinderFilters } from "@/components/HeroFinder";
 import { ProductCard } from "@/components/ProductCard";
 import { CategoryIconSvg } from "@/components/Icons";
 import {
+  AVAILABLE_COUPONS,
   HOME_CAT_CATEGORIES,
   HOME_DOG_CATEGORIES,
   INITIAL_PRODUCTS,
 } from "@/data/mockData";
+import {
+  SHIPPING_CARRIERS,
+  SHIPPING_ZONES,
+  type ShippingCarrierId,
+} from "@/lib/pricing";
 
 export default function HomePage() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const router = useRouter();
+  const { user, hydrated } = useAuth();
+  const {
+    shippingZoneId,
+    carrier,
+    appliedCoupon,
+    setShippingZoneId,
+    setCarrier,
+    applyCoupon,
+  } = useCart();
   const [petTab, setPetTab] = useState<"dog" | "cat">("dog");
   const [filters, setFilters] = useState<FinderFilters>({
     petType: "ALL",
@@ -22,16 +39,15 @@ export default function HomePage() {
     usageNeed: "ALL",
   });
 
+  useEffect(() => {
+    if (hydrated && user?.role === "ADMIN") {
+      router.replace("/admin/products");
+    }
+  }, [hydrated, user, router]);
+
   const filteredProducts = useMemo(() => {
     return INITIAL_PRODUCTS.filter((p) => {
       if (p.status !== "ACTIVE") return false;
-      if (
-        searchQuery.trim() &&
-        !p.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !p.brand.toLowerCase().includes(searchQuery.toLowerCase())
-      ) {
-        return false;
-      }
       if (
         filters.petType !== "ALL" &&
         p.petType !== filters.petType &&
@@ -51,7 +67,7 @@ export default function HomePage() {
       }
       return true;
     });
-  }, [searchQuery, filters]);
+  }, [filters]);
 
   const activeCategories =
     petTab === "dog" ? HOME_DOG_CATEGORIES : HOME_CAT_CATEGORIES;
@@ -59,13 +75,14 @@ export default function HomePage() {
   const hasActiveFilters =
     filters.petType !== "ALL" ||
     filters.ageStage !== "ALL" ||
-    filters.usageNeed !== "ALL" ||
-    searchQuery.trim() !== "";
+    filters.usageNeed !== "ALL";
+
+  if (hydrated && user?.role === "ADMIN") {
+    return null;
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <Navbar onSearch={setSearchQuery} />
-
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 pt-6 sm:px-6">
         {/* 1. Banner khuyến mãi chạy qua chạy lại */}
         <PromoBannerCarousel />
@@ -180,7 +197,6 @@ export default function HomePage() {
                     ageStage: "ALL",
                     usageNeed: "ALL",
                   });
-                  setSearchQuery("");
                 }}
                 className="rounded-xl border border-orange-300 bg-orange-50 px-4 py-2 text-sm font-semibold text-orange-600 transition hover:bg-orange-100"
               >
@@ -193,6 +209,82 @@ export default function HomePage() {
               >
                 Xem tất cả sản phẩm
               </button>
+            )}
+          </div>
+
+          {/* Thanh chọn địa chỉ nhận hàng, vận chuyển & voucher đồng bộ toàn trang */}
+          <div className="rounded-2xl border border-orange-100 bg-orange-50/60 p-4">
+            <div className="grid gap-3 md:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-gray-700">
+                  📍 Địa chỉ nhận hàng (tính phí vận chuyển)
+                </label>
+                <select
+                  value={shippingZoneId ?? ""}
+                  onChange={(e) => setShippingZoneId(e.target.value || null)}
+                  className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
+                >
+                  <option value="">
+                    Chưa chọn địa chỉ (phí ship tạm tính 30.000đ)
+                  </option>
+                  {SHIPPING_ZONES.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.label} — Tiêu chuẩn {z.standardFee.toLocaleString("vi-VN")}đ
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-gray-700">
+                  🚚 Đơn vị vận chuyển
+                </label>
+                <select
+                  value={carrier}
+                  onChange={(e) =>
+                    setCarrier(e.target.value as ShippingCarrierId)
+                  }
+                  className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
+                >
+                  {SHIPPING_CARRIERS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-gray-700">
+                  🎟️ Voucher áp dụng (chỉ trừ khi đủ điều kiện)
+                </label>
+                <select
+                  value={appliedCoupon?.code ?? ""}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    const found =
+                      AVAILABLE_COUPONS.find((c) => c.code === code) ?? null;
+                    applyCoupon(found);
+                  }}
+                  className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
+                >
+                  <option value="">Không áp dụng voucher</option>
+                  {AVAILABLE_COUPONS.map((c) => (
+                    <option key={c.id} value={c.code}>
+                      {c.code} — {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {!shippingZoneId && (
+              <p className="mt-2 text-xs font-medium text-amber-800">
+                * Bạn chưa chọn địa chỉ nhận hàng: giá trên thẻ đang bao gồm{" "}
+                <strong>phí vận chuyển tạm tính</strong>. Nhấn vào giá hoặc biểu
+                tượng <strong>ⓘ</strong> trên từng sản phẩm để xem chi tiết cấu
+                thành giá.
+              </p>
             )}
           </div>
 

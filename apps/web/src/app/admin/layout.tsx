@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { PawLogo } from "@/components/Icons";
 
 const ADMIN_NAV = [
@@ -22,10 +23,34 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, hydrated, logout } = useAuth();
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!user) {
+      router.replace("/login");
+    } else if (user.role !== "ADMIN") {
+      router.replace("/");
+    }
+  }, [hydrated, user, router]);
+
+  const handleLogout = () => {
+    logout();
+    router.replace("/login");
+  };
+
+  if (!hydrated || !user || user.role !== "ADMIN") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-sm font-medium text-gray-500">
+        Đang kiểm tra quyền quản trị...
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] text-gray-900">
-      {/* Left Sidebar (khớp thiết kế PawJoy Admin) */}
+      {/* Left Sidebar (riêng cho Quản trị viên — KHÔNG có chức năng mua sắm khách hàng) */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-gray-100 bg-white lg:flex">
         <div className="flex items-center gap-3 px-6 py-5">
           <PawLogo size={42} />
@@ -37,7 +62,7 @@ export default function AdminLayout({
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-2">
+        <nav className="space-y-1 px-3 py-2">
           {ADMIN_NAV.map((item) => {
             const isActive = item.exact
               ? pathname === item.href
@@ -59,20 +84,11 @@ export default function AdminLayout({
             );
           })}
         </nav>
-
-        <div className="border-t border-gray-100 p-4">
-          <Link
-            href="/"
-            className="flex items-center justify-center gap-2 rounded-xl border border-orange-200 bg-orange-50/70 px-4 py-2.5 text-xs font-bold text-orange-600 transition hover:bg-orange-100"
-          >
-            ← Quay lại Cửa hàng
-          </Link>
-        </div>
       </aside>
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar */}
+        {/* Topbar Admin */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-100 bg-white/95 px-4 backdrop-blur sm:px-8">
           <div className="flex items-center gap-2 lg:hidden">
             <PawLogo size={32} />
@@ -103,7 +119,7 @@ export default function AdminLayout({
             </Link>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <button
               type="button"
               aria-label="Thông báo"
@@ -116,13 +132,21 @@ export default function AdminLayout({
             </button>
 
             <div className="flex items-center gap-2 rounded-full border border-gray-100 bg-gray-50 py-1 pl-1.5 pr-3">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gray-300 text-xs font-bold text-gray-700">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-orange-500 text-xs font-bold text-white">
                 AD
               </div>
               <span className="text-sm font-semibold text-gray-700">
-                Admin ▾
+                {user.fullName}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+            >
+              Đăng xuất
+            </button>
           </div>
         </header>
 

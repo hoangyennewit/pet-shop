@@ -18,10 +18,15 @@ Base URL local: `http://localhost:3000/api` (hoặc cấu hình qua `NEXT_PUBLIC
 | `PATCH` | `/users/me` | Cập nhật `fullName`, `phone`, `email`, `gender`, `dateOfBirth`, `avatarUrl` |
 | `POST` | `/auth/change-password` | Đổi mật khẩu (`currentPassword`, `newPassword`, `confirmPassword`) |
 
-## 3. Task 4 — Giỏ hàng & Mã giảm giá (`/cart`)
+## 3. Task 4 — Giỏ hàng, Tính giá đồng bộ & Mã giảm giá (`/cart`, `/pricing`)
 
 | Method | Endpoint | Mô tả |
 | :--- | :--- | :--- |
+| `GET` | `/pricing/config` | Lấy danh sách vùng vận chuyển, đơn vị vận chuyển và voucher khả dụng |
+| `POST` | `/pricing/quote-products` | Tính giá hiển thị cuối cùng cho danh sách sản phẩm trang chủ (giá sau giảm − voucher hợp lệ + phí ship) |
+| `POST` | `/pricing/quote-cart` | Xác thực & tính tổng tiền giỏ hàng phía Backend |
+| `POST` | `/pricing/orders` | Tính toán lại toàn bộ số tiền phía server chống giả mạo và lưu snapshot giá đơn hàng |
+| `GET` | `/pricing/orders` | Lấy danh sách đơn hàng kèm snapshot giá tại thời điểm đặt |
 | `GET` | `/cart` | Lấy giỏ hàng hiện tại của user (kèm `items`, `subtotal`, `discount`, `total`) |
 | `POST` | `/cart/items` | Thêm sản phẩm vào giỏ (`productId`, `variantId`, `quantity`) |
 | `PATCH` | `/cart/items/:itemId` | Cập nhật số lượng sản phẩm trong giỏ (`quantity`) |

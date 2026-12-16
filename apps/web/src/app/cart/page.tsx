@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { useCart } from "@/context/CartContext";
@@ -12,12 +14,31 @@ import {
   formatVnd,
   type Coupon,
 } from "@/data/mockData";
+import {
+  SHIPPING_CARRIERS,
+  SHIPPING_ZONES,
+  type ShippingCarrierId,
+  type VerifiedOrderRecord,
+} from "@/lib/pricing";
 import { TicketIcon, TrashIcon } from "@/components/Icons";
 
 export default function CartPage() {
+  const router = useRouter();
+  const { user, hydrated } = useAuth();
+
+  useEffect(() => {
+    if (hydrated && user?.role === "ADMIN") {
+      router.replace("/admin/products");
+    }
+  }, [hydrated, user, router]);
+
   const {
     items,
     appliedCoupon,
+    shippingZoneId,
+    carrier,
+    pricingBreakdown,
+    serverSynced,
     selectedSubtotal,
     shippingFee,
     discountAmount,
@@ -28,8 +49,11 @@ export default function CartPage() {
     toggleSelectItem,
     toggleSelectAll,
     clearSelectedItems,
+    setShippingZoneId,
+    setCarrier,
     applyCoupon,
     applyCouponCode,
+    placeVerifiedOrder,
   } = useCart();
 
   const [couponModalOpen, setCouponModalOpen] = useState(false);
@@ -37,7 +61,10 @@ export default function CartPage() {
   const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
-  const [orderPlaced, setOrderPlaced] = useState(false);
+  const [verifiedOrder, setVerifiedOrder] = useState<VerifiedOrderRecord | null>(
+    null,
+  );
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedCount = items.filter((i) => i.selected).length;
   const allSelected = items.length > 0 && selectedCount === items.length;
@@ -57,10 +84,17 @@ export default function CartPage() {
     setCouponModalOpen(false);
   };
 
-  const handlePlaceOrder = () => {
-    if (selectedCount === 0) return;
-    clearSelectedItems();
-    setOrderPlaced(true);
+  const handlePlaceOrder = async () => {
+    if (selectedCount === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      const order = await placeVerifiedOrder();
+      if (order) {
+        setVerifiedOrder(order);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -74,8 +108,8 @@ export default function CartPage() {
               Giỏ hàng của bạn
             </h1>
             <p className="mt-1 text-sm text-gray-500">
-              Task 4 — Quản lý sản phẩm trong giỏ, áp dụng mã giảm giá và tiến
-              hành đặt hàng.
+              Giá đồng bộ với trang chủ — tự động cập nhật khi thay đổi số
+              lượng, địa chỉ nhận hàng hoặc mã giảm giá.
             </p>
           </div>
           <Link
@@ -86,24 +120,68 @@ export default function CartPage() {
           </Link>
         </div>
 
-        {orderPlaced && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-800">
-            <div>
-              <h2 className="text-base font-bold">
-                Đặt hàng thành công (Bản demo Task 4)!
-              </h2>
-              <p className="mt-1 text-sm">
-                Đơn hàng đã được ghi nhận. Bước thanh toán chi tiết (COD / QR /
-                Ví điện tử) sẽ nối với Task 5 khi nhóm hoàn thiện.
-              </p>
+        {/* Snapshot đơn hàng đã được tính toán lại khi đặt hàng */}
+        {verifiedOrder && (
+          <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold">
+                  Đặt hàng thành công — Mã đơn {verifiedOrder.orderId}
+                </h2>
+                <p className="mt-1 text-xs text-emerald-800">
+                  {verifiedOrder.verifiedByServer
+                    ? "Đã được Backend xác thực và lưu snapshot giá tại thời điểm đặt hàng."
+                    : "Đã tính toán lại toàn bộ giá và lưu snapshot đơn hàng (chế độ local khi API chưa bật)."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVerifiedOrder(null)}
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                Đóng
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setOrderPlaced(false)}
-              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-            >
-              Đóng
-            </button>
+
+            <dl className="mt-4 grid gap-2 rounded-xl bg-white/80 p-3.5 text-xs sm:grid-cols-5">
+              <div>
+                <dt className="text-gray-500">Giá gốc</dt>
+                <dd className="font-bold text-gray-900">
+                  {formatVnd(verifiedOrder.pricingSnapshot.baseTotal)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Giảm giá SP</dt>
+                <dd className="font-bold text-emerald-700">
+                  −{formatVnd(verifiedOrder.pricingSnapshot.productDiscountTotal)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">
+                  Voucher{" "}
+                  {verifiedOrder.pricingSnapshot.voucherCode
+                    ? `(${verifiedOrder.pricingSnapshot.voucherCode})`
+                    : ""}
+                </dt>
+                <dd className="font-bold text-emerald-700">
+                  −{formatVnd(verifiedOrder.pricingSnapshot.voucherDiscount)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Phí vận chuyển</dt>
+                <dd className="font-bold text-gray-900">
+                  {verifiedOrder.pricingSnapshot.shippingFee === 0
+                    ? "Miễn phí"
+                    : formatVnd(verifiedOrder.pricingSnapshot.shippingFee)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-gray-500">Tổng thanh toán</dt>
+                <dd className="font-extrabold text-[#E53935]">
+                  {formatVnd(verifiedOrder.pricingSnapshot.finalTotal)}
+                </dd>
+              </div>
+            </dl>
           </div>
         )}
 
@@ -126,7 +204,6 @@ export default function CartPage() {
           <div className="grid gap-6 lg:grid-cols-12">
             {/* Left: Cart Items List */}
             <div className="space-y-4 lg:col-span-8">
-              {/* Select All Bar */}
               <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white px-5 py-3.5 shadow-xs">
                 <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-gray-800">
                   <input
@@ -151,7 +228,6 @@ export default function CartPage() {
                 )}
               </div>
 
-              {/* Cart Items */}
               <div className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xs">
                 {items.map(({ product, quantity, selected }) => (
                   <div
@@ -188,9 +264,16 @@ export default function CartPage() {
                           Phân loại: {product.variantLabel}
                         </p>
                       )}
-                      <p className="mt-1 text-sm font-extrabold text-[#E53935]">
-                        {formatVnd(product.price)}
-                      </p>
+                      <div className="mt-1 flex items-baseline gap-2">
+                        <span className="text-sm font-extrabold text-[#E53935]">
+                          {formatVnd(product.price)}
+                        </span>
+                        {product.originalPrice && (
+                          <span className="text-xs text-gray-400 line-through">
+                            {formatVnd(product.originalPrice)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
@@ -238,7 +321,6 @@ export default function CartPage() {
                 ))}
               </div>
 
-              {/* Quick Add Suggestion */}
               <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs">
                 <h2 className="text-sm font-bold text-gray-800">
                   Mua thêm cùng Boss
@@ -279,8 +361,49 @@ export default function CartPage() {
               </div>
             </div>
 
-            {/* Right: Coupon + Order Summary */}
+            {/* Right: Shipping + Coupon + Order Summary */}
             <aside className="space-y-4 lg:col-span-4">
+              {/* Địa chỉ nhận hàng & Đơn vị vận chuyển */}
+              <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs">
+                <h2 className="text-sm font-bold text-gray-900">
+                  📍 Địa chỉ & Vận chuyển
+                </h2>
+                <div className="mt-3 space-y-2.5">
+                  <select
+                    value={shippingZoneId ?? ""}
+                    onChange={(e) => setShippingZoneId(e.target.value || null)}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-400"
+                  >
+                    <option value="">
+                      -- Chọn khu vực nhận hàng (tạm tính 30.000đ) --
+                    </option>
+                    {SHIPPING_ZONES.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.label} ({formatVnd(z.standardFee)})
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={carrier}
+                    onChange={(e) =>
+                      setCarrier(e.target.value as ShippingCarrierId)
+                    }
+                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-400"
+                  >
+                    {SHIPPING_CARRIERS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <p className="mt-2 text-[11px] text-gray-500">
+                  {pricingBreakdown.shippingNote}
+                </p>
+              </div>
+
               {/* Coupon Box */}
               <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between">
@@ -333,7 +456,9 @@ export default function CartPage() {
                         {appliedCoupon.code}
                       </p>
                       <p className="text-[11px] text-orange-600">
-                        {appliedCoupon.title}
+                        {pricingBreakdown.voucherCode
+                          ? appliedCoupon.title
+                          : pricingBreakdown.voucherReason}
                       </p>
                     </div>
                     <button
@@ -352,26 +477,53 @@ export default function CartPage() {
 
               {/* Order Summary */}
               <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs">
-                <h2 className="text-base font-bold text-gray-900">
-                  Tóm tắt đơn hàng
-                </h2>
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-gray-900">
+                    Tóm tắt đơn hàng
+                  </h2>
+                  {serverSynced && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      API xác thực
+                    </span>
+                  )}
+                </div>
 
                 <dl className="mt-4 space-y-2.5 text-sm">
+                  <div className="flex justify-between text-gray-500">
+                    <dt>Giá gốc ({selectedCount} sản phẩm)</dt>
+                    <dd>{formatVnd(pricingBreakdown.baseTotal)}</dd>
+                  </div>
+                  {pricingBreakdown.productDiscountTotal > 0 && (
+                    <div className="flex justify-between text-emerald-600">
+                      <dt>Giảm giá sản phẩm</dt>
+                      <dd className="font-semibold">
+                        −{formatVnd(pricingBreakdown.productDiscountTotal)}
+                      </dd>
+                    </div>
+                  )}
                   <div className="flex justify-between text-gray-600">
-                    <dt>Tạm tính ({selectedCount} sản phẩm)</dt>
+                    <dt>Tạm tính sau giảm giá</dt>
                     <dd className="font-semibold text-gray-900">
                       {formatVnd(selectedSubtotal)}
                     </dd>
                   </div>
-                  <div className="flex justify-between text-gray-600">
-                    <dt>Phí vận chuyển dự kiến</dt>
-                    <dd className="font-semibold text-gray-900">
-                      {formatVnd(shippingFee)}
-                    </dd>
-                  </div>
                   <div className="flex justify-between text-emerald-600">
-                    <dt>Giảm giá voucher</dt>
+                    <dt>
+                      Giảm giá voucher
+                      {pricingBreakdown.voucherCode
+                        ? ` (${pricingBreakdown.voucherCode})`
+                        : ""}
+                    </dt>
                     <dd className="font-bold">−{formatVnd(discountAmount)}</dd>
+                  </div>
+                  <div className="flex justify-between text-gray-600">
+                    <dt>
+                      Phí vận chuyển
+                      {pricingBreakdown.shippingIsEstimated ? " (tạm tính)" : ""}
+                    </dt>
+                    <dd className="font-semibold text-gray-900">
+                      {shippingFee === 0 ? "Miễn phí" : formatVnd(shippingFee)}
+                    </dd>
                   </div>
                   <div className="flex justify-between border-t border-gray-100 pt-3 text-base">
                     <dt className="font-bold text-gray-900">Tổng thanh toán</dt>
@@ -383,11 +535,13 @@ export default function CartPage() {
 
                 <button
                   type="button"
-                  disabled={selectedCount === 0}
+                  disabled={selectedCount === 0 || submitting}
                   onClick={handlePlaceOrder}
                   className="mt-5 w-full rounded-xl bg-orange-500 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:bg-gray-300"
                 >
-                  Đặt hàng ({selectedCount})
+                  {submitting
+                    ? "Đang xác thực đơn hàng..."
+                    : `Đặt hàng (${selectedCount})`}
                 </button>
               </div>
             </aside>
@@ -395,7 +549,7 @@ export default function CartPage() {
         )}
       </main>
 
-      {/* Modal chọn mã giảm giá (Task 4) */}
+      {/* Modal chọn mã giảm giá */}
       {couponModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"

@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ChevronRightIcon, UserAvatarCircle } from "@/components/Icons";
@@ -10,10 +12,18 @@ type SidebarTab = "profile" | "orders" | "addresses";
 type ProfileMode = "view" | "edit" | "password";
 
 export default function ProfilePage() {
+  const router = useRouter();
+  const { user, hydrated, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<SidebarTab>("profile");
   const [profileMode, setProfileMode] = useState<ProfileMode>("view");
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
   const [draft, setDraft] = useState<UserProfile>(DEFAULT_USER_PROFILE);
+
+  useEffect(() => {
+    if (hydrated && user?.role === "ADMIN") {
+      router.replace("/admin/products");
+    }
+  }, [hydrated, user, router]);
 
   const [passwords, setPasswords] = useState({
     current: "",
@@ -120,12 +130,10 @@ export default function ProfilePage() {
 
               <button
                 type="button"
-                onClick={() =>
-                  setNotice({
-                    type: "ok",
-                    text: "Nút Đăng xuất sẽ nối với Auth API từ nhánh feature/auth.",
-                  })
-                }
+                onClick={() => {
+                  logout();
+                  router.push("/login");
+                }}
                 className="flex w-full items-center justify-between border-t border-gray-100 px-4 py-3.5 text-sm font-bold text-gray-700 transition hover:bg-red-50 hover:text-red-600"
               >
                 <span className="flex items-center gap-3">

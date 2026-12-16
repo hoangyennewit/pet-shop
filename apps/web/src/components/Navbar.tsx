@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { PawLogo, SearchIcon, ShoppingBagIcon } from "@/components/Icons";
 
@@ -12,6 +13,7 @@ interface NavbarProps {
 
 export function Navbar({ onSearch }: NavbarProps) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const { totalCount } = useCart();
   const [query, setQuery] = useState("");
 
@@ -20,10 +22,19 @@ export function Navbar({ onSearch }: NavbarProps) {
     onSearch?.(query);
   };
 
+  const initials = user?.fullName
+    ? user.fullName
+        .split(" ")
+        .slice(-2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase()
+    : "HĐ";
+
   return (
     <header className="sticky top-0 z-40 border-b border-orange-100/80 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        {/* Left: Logo + Nav */}
+        {/* Left: Logo + Customer Nav (KHÔNG có mục Quản trị) */}
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5">
             <PawLogo size={38} />
@@ -49,16 +60,6 @@ export function Navbar({ onSearch }: NavbarProps) {
             >
               Cửa hàng
             </Link>
-            <Link
-              href="/admin/products"
-              className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-                pathname.startsWith("/admin")
-                  ? "bg-orange-50 text-orange-600"
-                  : "text-gray-500 hover:bg-gray-50 hover:text-orange-600"
-              }`}
-            >
-              Quản trị
-            </Link>
           </nav>
         </div>
 
@@ -80,7 +81,7 @@ export function Navbar({ onSearch }: NavbarProps) {
           />
         </form>
 
-        {/* Right: Cart + Avatar */}
+        {/* Right: Cart + Customer Profile / Login */}
         <div className="flex items-center gap-3">
           <Link
             href="/cart"
@@ -105,17 +106,26 @@ export function Navbar({ onSearch }: NavbarProps) {
             )}
           </Link>
 
-          <Link
-            href="/profile"
-            title="Thông tin cá nhân"
-            className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${
-              pathname === "/profile"
-                ? "border-orange-500 ring-2 ring-orange-200"
-                : "border-orange-200 hover:border-orange-400"
-            } bg-gradient-to-br from-amber-200 to-orange-400 text-sm font-bold text-white shadow-sm`}
-          >
-            HĐ
-          </Link>
+          {user ? (
+            <Link
+              href="/profile"
+              title="Thông tin cá nhân"
+              className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${
+                pathname === "/profile"
+                  ? "border-orange-500 ring-2 ring-orange-200"
+                  : "border-orange-200 hover:border-orange-400"
+              } bg-gradient-to-br from-amber-200 to-orange-400 text-sm font-bold text-white shadow-sm`}
+            >
+              {initials}
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="rounded-full border border-orange-200 bg-white px-4 py-2 text-sm font-semibold text-orange-600 transition hover:bg-orange-50"
+            >
+              Đăng nhập
+            </Link>
+          )}
         </div>
       </div>
     </header>

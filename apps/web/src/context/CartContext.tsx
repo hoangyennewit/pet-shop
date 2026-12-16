@@ -1,12 +1,20 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   AVAILABLE_COUPONS,
   INITIAL_PRODUCTS,
   type Coupon,
   type Product,
 } from "@/data/mockData";
+import {
+  calculatePriceLocal,
+  fetchCartQuoteFromApi,
+  submitVerifiedOrderToApi,
+  type PriceBreakdown,
+  type ShippingCarrierId,
+  type VerifiedOrderRecord,
+} from "@/lib/pricing";
 
 export interface CartItem {
   product: Product;
@@ -17,6 +25,10 @@ export interface CartItem {
 interface CartContextValue {
   items: CartItem[];
   appliedCoupon: Coupon | null;
+  shippingZoneId: string | null;
+  carrier: ShippingCarrierId;
+  pricingBreakdown: PriceBreakdown;
+  serverSynced: boolean;
   totalCount: number;
   selectedSubtotal: number;
   shippingFee: number;
@@ -28,8 +40,11 @@ interface CartContextValue {
   toggleSelectItem: (productId: string) => void;
   toggleSelectAll: (selected: boolean) => void;
   clearSelectedItems: () => void;
+  setShippingZoneId: (zoneId: string | null) => void;
+  setCarrier: (carrier: ShippingCarrierId) => void;
   applyCoupon: (coupon: Coupon | null) => void;
   applyCouponCode: (code: string) => { ok: boolean; message: string };
+  placeVerifiedOrder: () => Promise<VerifiedOrderRecord | null>;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -43,31 +58,56 @@ const INITIAL_CART: CartItem[] = [
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(INITIAL_CART);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [shippingZoneId, setShippingZoneId] = useState<string | null>(null);
+  const [carrier, setCarrier] = useState<ShippingCarrierId>("standard");
+  const [serverQuote, setServerQuote] = useState<PriceBreakdown | null>(null);
 
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
-
-  const selectedItems = items.filter((item) => item.selected);
-  const selectedSubtotal = selectedItems.reduce(
-    (sum, item) => sum + item.product.price * item.quantity,
-    0,
+  const selectedItems = useMemo(
+    () => items.filter((item) => item.selected),
+    [items],
   );
-  const shippingFee = selectedSubtotal > 0 ? 30000 : 0;
 
-  let discountAmount = 0;
-  if (appliedCoupon && selectedSubtotal >= appliedCoupon.minOrderValue) {
-    if (appliedCoupon.type === "FIXED") {
-      discountAmount = Math.min(appliedCoupon.value, selectedSubtotal);
-    } else if (appliedCoupon.type === "PERCENT") {
-      const raw = Math.round((selectedSubtotal * appliedCoupon.value) / 100);
-      discountAmount = appliedCoupon.maxDiscount
-        ? Math.min(raw, appliedCoupon.maxDiscount)
-        : raw;
-    } else if (appliedCoupon.type === "FREE_SHIP") {
-      discountAmount = Math.min(appliedCoupon.value, shippingFee);
-    }
-  }
+  // Local mirror calculation (identical formula to Backend PricingService)
+  const localBreakdown = useMemo(
+    () =>
+      calculatePriceLocal({
+        items: selectedItems.map((i) => ({
+          product: i.product,
+          quantity: i.quantity,
+        })),
+        voucherCode: appliedCoupon?.code ?? null,
+        shippingZoneId,
+        carrier,
+      }),
+    [selectedItems, appliedCoupon, shippingZoneId, carrier],
+  );
 
-  const finalTotal = Math.max(0, selectedSubtotal + shippingFee - discountAmount);
+  // Sync with Backend Pricing API whenever items / voucher / address / carrier change
+  useEffect(() => {
+    let cancelled = false;
+    const payload = {
+      items: selectedItems.map((i) => ({
+        productId: i.product.id,
+        quantity: i.quantity,
+      })),
+      voucherCode: appliedCoupon?.code ?? null,
+      shippingZoneId,
+      carrier,
+    };
+
+    void fetchCartQuoteFromApi(payload).then((quote) => {
+      if (!cancelled) {
+        setServerQuote(quote);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedItems, appliedCoupon, shippingZoneId, carrier]);
+
+  const pricingBreakdown = serverQuote ?? localBreakdown;
 
   const addToCart = (product: Product, qty = 1) => {
     setItems((prev) => {
@@ -124,7 +164,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (!found) {
       return { ok: false, message: "Mã giảm giá không tồn tại hoặc đã hết hạn." };
     }
-    if (selectedSubtotal < found.minOrderValue) {
+    if (localBreakdown.discountedSubtotal < found.minOrderValue) {
       return {
         ok: false,
         message: `Đơn hàng tối thiểu ${found.minOrderValue.toLocaleString("vi-VN")}đ để dùng mã này.`,
@@ -134,24 +174,46 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: `Đã áp dụng mã ${found.code}!` };
   };
 
+  const placeVerifiedOrder = async () => {
+    if (selectedItems.length === 0) return null;
+    const order = await submitVerifiedOrderToApi({
+      items: selectedItems.map((i) => ({
+        productId: i.product.id,
+        quantity: i.quantity,
+      })),
+      voucherCode: appliedCoupon?.code ?? null,
+      shippingZoneId,
+      carrier,
+    });
+    clearSelectedItems();
+    return order;
+  };
+
   return (
     <CartContext.Provider
       value={{
         items,
         appliedCoupon,
+        shippingZoneId,
+        carrier,
+        pricingBreakdown,
+        serverSynced: serverQuote !== null,
         totalCount,
-        selectedSubtotal,
-        shippingFee,
-        discountAmount,
-        finalTotal,
+        selectedSubtotal: pricingBreakdown.discountedSubtotal,
+        shippingFee: pricingBreakdown.shippingFee,
+        discountAmount: pricingBreakdown.voucherDiscount,
+        finalTotal: pricingBreakdown.finalTotal,
         addToCart,
         updateQuantity,
         removeFromCart,
         toggleSelectItem,
         toggleSelectAll,
         clearSelectedItems,
+        setShippingZoneId,
+        setCarrier,
         applyCoupon,
         applyCouponCode,
+        placeVerifiedOrder,
       }}
     >
       {children}
