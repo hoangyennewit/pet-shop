@@ -1,3 +1,31 @@
-.env
+# dependencies
 node_modules
+
+# env (giữ lại file mẫu)
+.env
+.env.*
+!.env.example
+
+# build output
 dist
+.next
+out
+build
+*.tsbuildinfo
+coverage
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS và editor
+.DS_Store
+Thumbs.db
+.idea
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# data cục bộ
+pgdata
