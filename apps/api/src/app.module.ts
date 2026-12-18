@@ -1,22 +1,44 @@
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
-
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { JwtAuthGuard } from './common/jwt-auth.guard.js';
+import { RolesGuard } from './common/roles.guard.js';
+import { getEnv } from './config/env.js';
+import { dataSourceOptions } from './database/data-source.js';
+import { User } from './database/entities.js';
+import { AdminModule } from './modules/admin/admin.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { HealthController } from './modules/health/health.controller.js';
+import { MailModule } from './modules/mail/mail.module.js';
+import { NotificationModule } from './modules/notification/notification.module.js';
+import { OrderModule } from './modules/order/order.module.js';
+import { UserModule } from './modules/user/user.module.js';
 
 @Module({
   imports: [
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com,
-    // then run `npx @nestjs/observe link` to write your key pair into .env.
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'api',
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({ ...dataSourceOptions(), migrationsRun: getEnv().migrationsRun }),
     }),
+    TypeOrmModule.forFeature([User]),
+    ThrottlerModule.forRootAsync({
+      useFactory: () => [{ name: 'default', ttl: 60_000, limit: getEnv().throttleLimit }],
+    }),
+    MailModule,
+    AuthModule,
+    UserModule,
+    CatalogModule,
+    NotificationModule,
+    OrderModule,
+    AdminModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [HealthController],
+  providers: [
+    // Thứ tự quan trọng: giới hạn tốc độ → xác thực → phân quyền.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class AppModule {}
