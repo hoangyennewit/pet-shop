@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PawJoy — web (Next.js 16)
 
-## Getting Started
+Giao diện cửa hàng thú cưng + trang quản trị. Gọi API NestJS (`apps/api`) theo hợp đồng `docs/API.md`; kiểu DTO và schema Zod lấy từ `@pet-shop/shared`.
 
-First, run the development server:
+## Chạy
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# gốc repo: cài dependency, build package dùng chung
+pnpm install
+pnpm --filter @pet-shop/shared build
+# chạy API ở cổng 3001 (xem apps/api), sau đó:
+cd apps/web
+cp .env.example .env.local
+pnpm dev            # http://localhost:3000
+pnpm build && pnpm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Kiểm tra: `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest: api client/refresh, giỏ hàng, định dạng, phân trang, URL cửa hàng).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Biến môi trường
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:3001/api/v1` | URL API cho trình duyệt (gọi kèm cookie `credentials: "include"`) |
+| `API_URL` | = `NEXT_PUBLIC_API_URL` | (tuỳ chọn) URL API cho fetch phía server của catalog |
 
-## Learn More
+API phải đặt `WEB_ORIGIN` trùng origin của web (CORS + cookie refresh).
 
-To learn more about Next.js, take a look at the following resources:
+## Route
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Route | Mô tả |
+|---|---|
+| `/shop`, `/shop/[species]`, `/shop/[species]/[category]` | Danh mục + danh sách (tìm `?q=`, `?type=product\|service`, `?sort=`, "Xem thêm") — render server, cache bằng `use cache` |
+| `/products/[slug]` | Chi tiết sản phẩm/dịch vụ, biến thể, tồn kho, liên quan |
+| `/cart`, `/checkout` | Giỏ hàng (localStorage) và đặt hàng (cần đăng nhập) |
+| `/register` → `/verify-otp` → `/login` | Đăng ký, xác thực OTP email, đăng nhập (`?next=` chỉ nhận đường dẫn nội bộ) |
+| `/account/profile`, `/account/orders`, `/account/orders/[id]`, `/account/notifications` | Hồ sơ + đổi mật khẩu, lịch sử đơn, theo dõi (timeline + bản đồ Leaflet, polling 15s khi đang giao), thông báo |
+| `/admin`, `/admin/customers`, `/admin/customers/[id]`, `/admin/orders` | Quản trị (role admin): thống kê, khách hàng (khóa/mở khóa, xem đơn), đơn hàng (chuyển trạng thái, vị trí giao) |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Kiến trúc ngắn gọn
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/api/client.ts`: client fetch có kiểu, access token **chỉ trong bộ nhớ**, tự `POST /auth/refresh` một lần khi 401 (các request đồng thời dùng chung một lần refresh). `endpoints.ts` gom các lời gọi theo module.
+- `src/features/*` chia theo module như backend (auth, cart, catalog, order, notification, user, admin). `src/components/ui` là UI kit dùng chung.
+- Bảo vệ `/account/*` và `/admin/*` bằng `RequireAuth` phía client (token không nằm trong cookie của web nên server Next không kiểm tra được); quyền thật do API kiểm tra ở mọi request.
+- Giỏ hàng lưu `{variantId, productSlug, quantity}`; giá/tồn kho luôn lấy lại từ `GET /products/:slug` khi hiển thị.
