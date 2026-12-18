@@ -15,7 +15,11 @@ export function Modal({ title, onClose, children, size = "md" }: { title: string
     const d = ref.current;
     if (!d) return;
     if (!d.open) d.showModal();
-    const handle = () => closeRef.current();
+    // Sự kiện "close" bắn bất đồng bộ: ở StrictMode (dev), close() của lần cleanup đầu tiên đến sau khi
+    // effect thứ hai đã mở lại hộp thoại, nên chỉ coi là đóng thật khi dialog đang không mở.
+    const handle = () => {
+      if (!d.open) closeRef.current();
+    };
     d.addEventListener("close", handle);
     return () => {
       d.removeEventListener("close", handle);
