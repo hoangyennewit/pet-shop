@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { CustomerLayout } from "@/layouts/customer/CustomerLayout";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +15,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="vi" className="h-full antialiased">
       <body className="min-h-full flex flex-col bg-white text-gray-900">
         <AuthProvider>
-          <CartProvider>{children}</CartProvider>
+          <CartProvider>
+            <CustomerLayout>{children}</CustomerLayout>
+          </CartProvider>
         </AuthProvider>
       </body>
     </html>

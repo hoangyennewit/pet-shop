@@ -3,11 +3,26 @@
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAuth, type AuthUser } from "@/context/AuthContext";
 
 const CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 type AuthMode = "login";
+
+function isAuthUser(value: unknown): value is AuthUser {
+  if (typeof value !== "object" || value === null) return false;
+
+  const user = value as Record<string, unknown>;
+  return (
+    typeof user.id === "string" &&
+    typeof user.fullName === "string" &&
+    typeof user.email === "string" &&
+    (user.role === "CUSTOMER" ||
+      user.role === "STAFF" ||
+      user.role === "ADMIN")
+  );
+}
 
 function MailIcon() {
   return (
@@ -60,6 +75,7 @@ function EyeIcon({ visible }: { visible: boolean }) {
 
 function LoginForm() {
   const router = useRouter();
+  const { setUser } = useAuth();
   const [mode, setMode] = useState<AuthMode>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
@@ -95,6 +111,18 @@ function LoginForm() {
         return;
       }
 
+      const data: unknown = await res.json();
+      if (
+        typeof data !== "object" ||
+        data === null ||
+        !("user" in data) ||
+        !isAuthUser(data.user)
+      ) {
+        setGoogleError("Không nhận được thông tin tài khoản sau khi đăng nhập.");
+        return;
+      }
+
+      setUser(data.user);
       router.replace("/"); // trang sau khi đăng nhập
     } catch {
       setGoogleError("Không kết nối được máy chủ. Vui lòng thử lại.");
@@ -259,7 +287,6 @@ function LoginForm() {
                 shape="pill"
                 size="large"
                 width="300"
-                locale="vi"
               />
             </div>
             {googleError && (

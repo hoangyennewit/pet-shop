@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ChevronRightIcon, UserAvatarCircle } from "@/components/Icons";
 import { DEFAULT_USER_PROFILE, type UserProfile } from "@/data/mockData";
@@ -58,7 +57,6 @@ export default function ProfilePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <Navbar />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <div className="grid gap-8 lg:grid-cols-12">

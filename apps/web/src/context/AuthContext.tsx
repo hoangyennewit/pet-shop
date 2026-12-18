@@ -6,13 +6,14 @@ import React, {
   useSyncExternalStore,
 } from "react";
 
-export type UserRole = "CUSTOMER" | "ADMIN";
+export type UserRole = "CUSTOMER" | "STAFF" | "ADMIN";
 
 export interface AuthUser {
   id: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone?: string;
+  emailVerified?: boolean;
   role: UserRole;
 }
 
@@ -26,6 +27,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   hydrated: boolean;
   login: (email: string, password: string) => LoginResult;
+  setUser: (user: AuthUser) => void;
   logout: () => void;
 }
 
@@ -94,7 +96,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   if (rawUser) {
     try {
       const parsed = JSON.parse(rawUser) as AuthUser;
-      if (parsed && (parsed.role === "CUSTOMER" || parsed.role === "ADMIN")) {
+      if (
+        parsed &&
+        (parsed.role === "CUSTOMER" ||
+          parsed.role === "STAFF" ||
+          parsed.role === "ADMIN")
+      ) {
         user = parsed;
       }
     } catch {
@@ -123,14 +130,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       role: matched.role,
     };
 
+    setUser(sessionUser);
+
+    return { ok: true, role: sessionUser.role };
+  };
+
+  const setUser = (sessionUser: AuthUser) => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionUser));
       window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
     } catch {
       // Ignore storage error
     }
-
-    return { ok: true, role: sessionUser.role };
   };
 
   const logout = () => {
@@ -143,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, hydrated, login, logout }}>
+    <AuthContext.Provider value={{ user, hydrated, login, setUser, logout }}>
       {children}
     </AuthContext.Provider>
   );
