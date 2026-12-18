@@ -9,6 +9,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { SocialAccountsModule } from './modules/social-accounts/social-accounts.module.js';
 import { UserModule } from './modules/user/user.module.js';
+import { PricingModule } from './pricing/pricing.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -42,6 +43,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     UserModule,
     AuthModule, // đăng nhập mật khẩu + bảo vệ toàn bộ route (JwtAuthGuard, RolesGuard)
     SocialAccountsModule, // đăng nhập Google
+    PricingModule,
   ],
   controllers: [AppController],
   providers: [AppService],
