@@ -9,6 +9,8 @@ import { PromoBannerCarousel } from "@/components/PromoBannerCarousel";
 import { HeroFinder, type FinderFilters } from "@/components/HeroFinder";
 import { ProductCard } from "@/components/ProductCard";
 import { CategoryIconSvg } from "@/components/Icons";
+import PawJoyChatbot from '@/components/PawJoyChatbot';
+import SupportChatWidget from '@/components/SupportChatWidget';
 import {
   AVAILABLE_COUPONS,
   HOME_CAT_CATEGORIES,
@@ -305,6 +307,13 @@ export default function HomePage() {
       </main>
 
       <Footer />
+      return (
+  <main>
+    {/* Nội dung trang chủ giữ nguyên */}
+    <SupportChatWidget />
+    <PawJoyChatbot />
+  </main>
+);
     </div>
   );
 }
