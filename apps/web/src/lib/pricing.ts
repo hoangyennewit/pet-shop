@@ -1,6 +1,5 @@
 import {
   AVAILABLE_COUPONS,
-  INITIAL_PRODUCTS,
   type Coupon,
   type Product,
 } from "@/data/mockData";
@@ -28,23 +27,6 @@ export interface PriceBreakdown {
   freeShippingApplied: boolean;
   shippingNote: string;
   finalTotal: number;
-}
-
-export interface VerifiedOrderRecord {
-  orderId: string;
-  createdAt: string;
-  shippingZoneId: string | null;
-  carrier: ShippingCarrierId;
-  items: {
-    productId: string;
-    name: string;
-    quantity: number;
-    unitBasePrice: number;
-    unitSalePrice: number;
-    lineTotal: number;
-  }[];
-  pricingSnapshot: PriceBreakdown;
-  verifiedByServer: boolean;
 }
 
 export const SHIPPING_ZONES: ShippingZone[] = [
@@ -264,61 +246,4 @@ export async function fetchCartQuoteFromApi(params: {
   } catch {
     return null;
   }
-}
-
-export async function submitVerifiedOrderToApi(params: {
-  items: { productId: string; quantity: number }[];
-  voucherCode?: string | null;
-  shippingZoneId?: string | null;
-  carrier?: ShippingCarrierId;
-}): Promise<VerifiedOrderRecord> {
-  try {
-    const res = await fetch(`${API_BASE}/pricing/orders`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
-      signal: AbortSignal.timeout(2500),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as Omit<
-        VerifiedOrderRecord,
-        "verifiedByServer"
-      >;
-      return { ...data, verifiedByServer: true };
-    }
-  } catch {
-    // Fallback when API server is not started locally
-  }
-
-  const resolvedItems = params.items
-    .map((item) => {
-      const product = INITIAL_PRODUCTS.find((p) => p.id === item.productId);
-      if (!product) return null;
-      return { product, quantity: item.quantity };
-    })
-    .filter((x): x is { product: Product; quantity: number } => x !== null);
-
-  const snapshot = calculatePriceLocal({
-    items: resolvedItems,
-    voucherCode: params.voucherCode,
-    shippingZoneId: params.shippingZoneId,
-    carrier: params.carrier,
-  });
-
-  return {
-    orderId: `PJ-${Date.now()}`,
-    createdAt: new Date().toISOString(),
-    shippingZoneId: params.shippingZoneId ?? null,
-    carrier: params.carrier === "express" ? "express" : "standard",
-    items: resolvedItems.map(({ product, quantity }) => ({
-      productId: product.id,
-      name: product.name,
-      quantity,
-      unitBasePrice: product.originalPrice ?? product.price,
-      unitSalePrice: product.price,
-      lineTotal: product.price * quantity,
-    })),
-    pricingSnapshot: snapshot,
-    verifiedByServer: false,
-  };
 }

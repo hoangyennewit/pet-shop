@@ -1,19 +1,12 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import {
-  AVAILABLE_COUPONS,
-  INITIAL_PRODUCTS,
-  type Coupon,
-  type Product,
-} from "@/data/mockData";
+import type { Coupon, Product } from "@/data/mockData";
 import {
   calculatePriceLocal,
   fetchCartQuoteFromApi,
-  submitVerifiedOrderToApi,
   type PriceBreakdown,
   type ShippingCarrierId,
-  type VerifiedOrderRecord,
 } from "@/lib/pricing";
 
 export interface CartItem {
@@ -43,20 +36,12 @@ interface CartContextValue {
   setShippingZoneId: (zoneId: string | null) => void;
   setCarrier: (carrier: ShippingCarrierId) => void;
   applyCoupon: (coupon: Coupon | null) => void;
-  applyCouponCode: (code: string) => { ok: boolean; message: string };
-  placeVerifiedOrder: () => Promise<VerifiedOrderRecord | null>;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-const INITIAL_CART: CartItem[] = [
-  { product: INITIAL_PRODUCTS[0], quantity: 1, selected: true },
-  { product: INITIAL_PRODUCTS[2], quantity: 1, selected: true },
-  { product: INITIAL_PRODUCTS[3], quantity: 2, selected: false },
-];
-
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(INITIAL_CART);
+  const [items, setItems] = useState<CartItem[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [shippingZoneId, setShippingZoneId] = useState<string | null>(null);
   const [carrier, setCarrier] = useState<ShippingCarrierId>("standard");
@@ -158,37 +143,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setAppliedCoupon(coupon);
   };
 
-  const applyCouponCode = (code: string) => {
-    const trimmed = code.trim().toUpperCase();
-    const found = AVAILABLE_COUPONS.find((c) => c.code === trimmed);
-    if (!found) {
-      return { ok: false, message: "Mã giảm giá không tồn tại hoặc đã hết hạn." };
-    }
-    if (localBreakdown.discountedSubtotal < found.minOrderValue) {
-      return {
-        ok: false,
-        message: `Đơn hàng tối thiểu ${found.minOrderValue.toLocaleString("vi-VN")}đ để dùng mã này.`,
-      };
-    }
-    setAppliedCoupon(found);
-    return { ok: true, message: `Đã áp dụng mã ${found.code}!` };
-  };
-
-  const placeVerifiedOrder = async () => {
-    if (selectedItems.length === 0) return null;
-    const order = await submitVerifiedOrderToApi({
-      items: selectedItems.map((i) => ({
-        productId: i.product.id,
-        quantity: i.quantity,
-      })),
-      voucherCode: appliedCoupon?.code ?? null,
-      shippingZoneId,
-      carrier,
-    });
-    clearSelectedItems();
-    return order;
-  };
-
   return (
     <CartContext.Provider
       value={{
@@ -212,8 +166,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setShippingZoneId,
         setCarrier,
         applyCoupon,
-        applyCouponCode,
-        placeVerifiedOrder,
       }}
     >
       {children}
