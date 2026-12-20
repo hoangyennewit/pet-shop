@@ -29,3 +29,5 @@ Thumbs.db
 
 # data cục bộ
 pgdata
+*.sql
+!schema.sql
