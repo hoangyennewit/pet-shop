@@ -1,8 +1,15 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
+import {
+    Column,
+    Entity,
+    JoinColumn,
+    ManyToOne,
+    PrimaryGeneratedColumn,
+} from "typeorm";
+import type { Relation } from "typeorm";
 import { Order } from "./order.entity.js";
 import { numericTransformer } from "../../../common/transformers/value-transformer.js";
 
-@Entity('order-items')
+@Entity('order_items')
 export class OrderItem {
     @PrimaryGeneratedColumn('uuid')
     id!: string;
@@ -12,10 +19,10 @@ export class OrderItem {
 
     @ManyToOne(() => Order, (order) => order.items, { onDelete: 'CASCADE', nullable: false })
     @JoinColumn({ name: 'order_id' })
-    order!: Order;
+    order!: Relation<Order>;
 
     @Column({ name: 'variant_id', type: 'uuid' })
-    variantId!: string | null;
+    variantId!: string;
 
     @Column({ name: 'product_name', type: 'varchar', length: 255, nullable: false })
     productName!: string;

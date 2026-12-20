@@ -1,6 +1,14 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+import type { Relation } from 'typeorm';
 import { Order } from './order.entity.js';
-import { OrderStatus } from '../order-status.enum.js';
+import { OrderStatus } from './order-status.enum.js';
 
 @Entity('order_status_histories')
 export class OrderStatusHistory {
@@ -12,7 +20,7 @@ export class OrderStatusHistory {
 
   @ManyToOne(() => Order, (order) => order.statusHistories, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'order_id' })
-  order!: Order;
+  order!: Relation<Order>;
 
   @Column({ name: 'changed_by', type: 'uuid', nullable: true })
   changedBy!: string | null;

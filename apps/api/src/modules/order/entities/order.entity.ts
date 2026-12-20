@@ -1,5 +1,12 @@
-import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn } from "typeorm";
-import { OrderStatus } from "../order-status.enum.js";
+import {
+    Column,
+    CreateDateColumn,
+    Entity,
+    OneToMany,
+    PrimaryGeneratedColumn,
+} from "typeorm";
+import type { Relation } from "typeorm";
+import { OrderStatus } from "./order-status.enum.js";
 import { OrderItem } from "./order-items.entity.js";
 import { OrderStatusHistory } from "./order_status_histories.js";
 import { Payment } from "../../payment/entities/payment.entity.js";
@@ -56,11 +63,11 @@ export class Order {
     updatedAt!: Date;
 
     @OneToMany(() => OrderItem, (item) => item.order, { cascade: ['insert'] })
-    items!: OrderItem[];
+    items!: Relation<OrderItem[]>;
 
     @OneToMany(() => Payment, (payment) => payment.order)
-    payments!: Payment[];
+    payments!: Relation<Payment[]>;
 
     @OneToMany(() => OrderStatusHistory, (history) => history.order)
-    statusHistories!: OrderStatusHistory[];
+    statusHistories!: Relation<OrderStatusHistory[]>;
 }
