@@ -2,6 +2,7 @@ import {
   Column, CreateDateColumn, Entity, JoinColumn, ManyToOne,
   PrimaryGeneratedColumn, UpdateDateColumn,
 } from 'typeorm';
+import type { Relation } from 'typeorm';
 import { Order } from '../../order/entities/order.entity.js';
 import { numericTransformer } from '../../../common/transformers/value-transformer.js';
 import { PaymentMethod, PaymentStatus } from './payment.enums.js';
@@ -16,7 +17,7 @@ export class Payment {
 
   @ManyToOne(() => Order, (order) => order.payments, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'order_id' })
-  order!: Order;
+  order!: Relation<Order>;
 
   @Column({ type: 'enum', enum: PaymentMethod, enumName: 'payment_method' })
   method!: PaymentMethod;
