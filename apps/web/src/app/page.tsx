@@ -11,11 +11,8 @@ import { ProductCard } from "@/components/ProductCard";
 import { CategoryIconSvg } from "@/components/Icons";
 import type { Product } from "@/features/products/types";
 import { getProducts } from "@/features/products/api";
-import {
-  SHIPPING_CARRIERS,
-  SHIPPING_ZONES,
-  type ShippingCarrierId,
-} from "@/lib/pricing";
+import PawJoyChatbot from '@/components/PawJoyChatbot';
+import SupportChatWidget from '@/components/SupportChatWidget';
 
 export default function HomePage() {
   const router = useRouter();
@@ -364,6 +361,13 @@ export default function HomePage() {
       </main>
 
       <Footer />
+      return (
+  <main>
+    {/* Nội dung trang chủ giữ nguyên */}
+    <SupportChatWidget />
+    <PawJoyChatbot />
+  </main>
+);
     </div>
   );
 }
