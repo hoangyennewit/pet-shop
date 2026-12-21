@@ -21,10 +21,13 @@ export function SearchBar({ onSearched }: { onSearched?: () => void }) {
       <label htmlFor="site-search" className="sr-only">
         Tìm sản phẩm
       </label>
-      <Search
-        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
-        aria-hidden
-      />
+      <button
+        type="submit"
+        aria-label="Tìm kiếm"
+        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-orange-600"
+      >
+        <Search className="h-4 w-4" aria-hidden />
+      </button>
       <input
         id="site-search"
         type="search"

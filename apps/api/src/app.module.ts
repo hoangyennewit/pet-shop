@@ -17,6 +17,7 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CheckoutModule } from './modules/checkout/checkout.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { PaymentModule } from './modules/payment/payment.module.js';
+import { SearchModule } from './modules/search/search.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -58,6 +59,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CheckoutModule,
     CartModule,
     PaymentModule,
+    SearchModule
   ],
   controllers: [AppController],
   providers: [AppService],
