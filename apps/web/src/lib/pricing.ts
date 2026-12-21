@@ -1,8 +1,5 @@
-import {
-  AVAILABLE_COUPONS,
-  type Coupon,
-  type Product,
-} from "@/data/mockData";
+import type { Coupon } from "@/features/promotions/types";
+import type { Product } from "@/features/products/types";
 
 export type ShippingCarrierId = "standard" | "express";
 
@@ -13,7 +10,6 @@ export interface ShippingZone {
   expressFee: number;
   freeShipThreshold: number;
 }
-
 export interface PriceBreakdown {
   baseTotal: number;
   productDiscountTotal: number;
@@ -59,9 +55,6 @@ export const SHIPPING_CARRIERS: { id: ShippingCarrierId; label: string }[] = [
 ];
 
 export const DEFAULT_ESTIMATED_SHIPPING_FEE = 30000;
-
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:3001";
 
 function parseExpiryEndOfDay(ddmmyyyy: string): number {
   const parts = ddmmyyyy.split("/");
@@ -116,6 +109,7 @@ function evaluateCouponLocal(
  */
 export function calculatePriceLocal(params: {
   items: { product: Product; quantity: number }[];
+  coupons?: Coupon[];
   voucherCode?: string | null;
   shippingZoneId?: string | null;
   carrier?: ShippingCarrierId;
@@ -153,6 +147,7 @@ export function calculatePriceLocal(params: {
 
   const carrier: ShippingCarrierId =
     params.carrier === "express" ? "express" : "standard";
+  const coupons = params.coupons ?? [];
   const zone = params.shippingZoneId
     ? SHIPPING_ZONES.find((z) => z.id === params.shippingZoneId) ?? null
     : null;
@@ -182,7 +177,7 @@ export function calculatePriceLocal(params: {
 
   const requested = params.voucherCode?.trim().toUpperCase() || null;
   if (requested) {
-    const found = AVAILABLE_COUPONS.find((c) => c.code === requested);
+    const found = coupons.find((c) => c.code === requested);
     if (!found) {
       voucherReason = `Mã ${requested} không tồn tại.`;
     } else {
@@ -206,7 +201,7 @@ export function calculatePriceLocal(params: {
 
   const isFreeShipVoucher =
     appliedVoucherCode &&
-    AVAILABLE_COUPONS.find((c) => c.code === appliedVoucherCode)?.type === "FREE_SHIP";
+    coupons.find((c) => c.code === appliedVoucherCode)?.type === "FREE_SHIP";
   const productVoucherDeduction = isFreeShipVoucher ? 0 : voucherDiscount;
 
   const finalTotal =
@@ -226,24 +221,4 @@ export function calculatePriceLocal(params: {
     shippingNote,
     finalTotal,
   };
-}
-
-export async function fetchCartQuoteFromApi(params: {
-  items: { productId: string; quantity: number }[];
-  voucherCode?: string | null;
-  shippingZoneId?: string | null;
-  carrier?: ShippingCarrierId;
-}): Promise<PriceBreakdown | null> {
-  try {
-    const res = await fetch(`${API_BASE}/pricing/quote-cart`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as PriceBreakdown;
-  } catch {
-    return null;
-  }
 }

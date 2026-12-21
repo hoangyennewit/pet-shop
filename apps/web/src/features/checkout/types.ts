@@ -20,7 +20,7 @@ export interface Voucher {
   code: string;
   title: string;
   scope: VoucherScope;
-  discountType: 'PERCENT' | 'FIXED';
+  discountType: 'PERCENT' | 'FIXED' | 'FREE_SHIP';
   value: number;
   maxDiscount?: number;
   minOrder?: number;
@@ -36,10 +36,13 @@ export interface CheckoutData {
 }
 
 export interface CreateOrderInput {
-  items: { productId: string; quantity: number }[]; // không gửi giá: server tự tính lại
-  shipping: AddressForm;
-  voucherCodes: string[];
+  shippingAddress: {
+    recipientName: string;
+    phone: string;
+    address: string;
+  };
   paymentMethod: PaymentMethod;
+  promotionCode?: string;
 }
 
 export interface QrInfo {

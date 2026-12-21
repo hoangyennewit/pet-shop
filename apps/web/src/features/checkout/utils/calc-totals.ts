@@ -2,8 +2,13 @@ import type { CartItem, SelectedVouchers, Voucher } from '../types';
 
 function discountOf(v: Voucher | null, base: number, subtotal: number): number {
   if (!v || base <= 0 || subtotal < (v.minOrder ?? 0)) return 0;
-  const raw = v.discountType === 'PERCENT' ? Math.floor((base * v.value) / 100) : v.value;
-  const capped = v.maxDiscount ? Math.min(raw, v.maxDiscount) : raw;
+  const raw =
+    v.discountType === 'PERCENT'
+      ? Math.floor((base * v.value) / 100)
+      : v.discountType === 'FREE_SHIP'
+        ? base
+        : v.value;
+  const capped = v.maxDiscount !== undefined ? Math.min(raw, v.maxDiscount) : raw;
   return Math.min(capped, base);
 }
 

@@ -21,6 +21,18 @@ export class PaymentRepository {
     return rows[0] ?? null;
   }
 
+  /** Khóa giao dịch gần nhất của đơn có mã `orderCode` theo phương thức thanh toán. */
+  async lockByOrderCode(em: EntityManager, orderCode: string, method: PaymentMethod) {
+    const rows = await em.query<PaymentRow[]>(
+      `${SELECT_PAYMENT}
+        WHERE o.order_code = $1 AND p.method = $2
+        ORDER BY p.created_at DESC LIMIT 1
+        FOR UPDATE OF p`,
+      [orderCode, method],
+    );
+    return rows[0] ?? null;
+  }
+
   /** Khóa giao dịch chuyển khoản gần nhất của đơn có mã `orderCode`. */
   async lockBankTransferByOrderCode(em: EntityManager, orderCode: string) {
     const rows = await em.query<PaymentRow[]>(
@@ -39,6 +51,14 @@ export class PaymentRepository {
       [method, transactionId],
     );
     return rows[0]?.id ?? null;
+  }
+
+  /** Lưu mã giao dịch của lần tạo thanh toán mới nhất (chưa trả tiền). */
+  async setTransactionId(em: EntityManager, paymentId: string, transactionId: string) {
+    await em.query(`UPDATE payments SET transaction_id = $2 WHERE id = $1`, [
+      paymentId,
+      transactionId,
+    ]);
   }
 
   async markPaid(

@@ -33,7 +33,14 @@ export function VoucherPicker({ vouchers, selected, subtotal, onChange }: Props)
             <select
               id={id}
               value={selected[key]?.id ?? ''}
-              onChange={(e) => onChange({ ...selected, [key]: options.find((v) => v.id === e.target.value) ?? null })}
+              onChange={(e) => {
+                const voucher = options.find((v) => v.id === e.target.value) ?? null;
+                const next: SelectedVouchers = voucher
+                  ? { shop: null, system: null, shipping: null }
+                  : { ...selected };
+                next[key] = voucher;
+                onChange(next);
+              }}
               className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[#12224b]"
             >
               <option value="">Không dùng</option>
@@ -47,6 +54,7 @@ export function VoucherPicker({ vouchers, selected, subtotal, onChange }: Props)
           </div>
         );
       })}
+      <p className="text-xs text-slate-500">Mỗi đơn hàng chỉ áp dụng một mã giảm giá.</p>
     </div>
   );
 }

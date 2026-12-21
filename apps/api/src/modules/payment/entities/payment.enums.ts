@@ -3,6 +3,7 @@ export enum PaymentMethod {
   VNPAY = 'VNPAY',
   MOMO = 'MOMO',
   BANK_TRANSFER = 'BANK_TRANSFER',
+  ZALOPAY = 'ZALOPAY',
 }
 
 export enum PaymentStatus {
@@ -11,3 +12,9 @@ export enum PaymentStatus {
   FAILED = 'FAILED',
   REFUNDED = 'REFUNDED',
 }
+
+export const SUPPORTED_PAYMENT_METHODS: readonly PaymentMethod[] = [
+  PaymentMethod.COD,
+  PaymentMethod.BANK_TRANSFER,
+  PaymentMethod.ZALOPAY,
+];

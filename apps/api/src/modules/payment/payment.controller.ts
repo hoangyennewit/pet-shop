@@ -6,6 +6,7 @@ import { Public } from '../auth/decorators/public.decorator.js';
 import * as orderActorInterface from '../order/interfaces/order-actor.interface.js';
 import { BankTransferWebhookDto } from './dto/bank-transfer-webhook.dto.js';
 import { PaymentService } from './payment.service.js';
+import { WebhookSecretGuard } from './webhook-secret-guard.js';
 
 @Controller('payments')
 export class PaymentController {
@@ -23,12 +24,12 @@ export class PaymentController {
   
 
   /** POST /v1/payments/webhook/bank, ngân hàng hoặc bên trung gian báo đã nhận tiền. */
-//   @Public()
-//   @UseGuards(WebhookSecretGuard)
-//   @Post('webhook/bank')
-//   @HttpCode(HttpStatus.OK)
-//   async bankWebhook(@Body() dto: BankTransferWebhookDto) {
-//     await this.payments.confirmBankTransfer({ ...dto, raw: { ...dto } });
-//     return { success: true };
-//   }
+  @Public()
+  @UseGuards(WebhookSecretGuard)
+  @Post('webhook/bank')
+  @HttpCode(HttpStatus.OK)
+  async bankWebhook(@Body() dto: BankTransferWebhookDto) {
+    await this.payments.confirmBankTransfer({ ...dto, raw: { ...dto } });
+    return { success: true };
+  }
 }

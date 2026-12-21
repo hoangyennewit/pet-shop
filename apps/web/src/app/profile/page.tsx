@@ -5,18 +5,26 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { Footer } from "@/components/Footer";
 import { ChevronRightIcon, UserAvatarCircle } from "@/components/Icons";
-import { DEFAULT_USER_PROFILE, type UserProfile } from "@/data/mockData";
+import type { UserProfile } from "@/features/users/types";
 
 type SidebarTab = "profile" | "orders" | "addresses";
 type ProfileMode = "view" | "edit" | "password";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { user, hydrated, logout } = useAuth();
+  const { user, hydrated, logout, setUser } = useAuth();
   const [activeTab, setActiveTab] = useState<SidebarTab>("profile");
   const [profileMode, setProfileMode] = useState<ProfileMode>("view");
-  const [profile, setProfile] = useState<UserProfile>(DEFAULT_USER_PROFILE);
-  const [draft, setDraft] = useState<UserProfile>(DEFAULT_USER_PROFILE);
+  const profile: UserProfile = {
+    fullName: user?.fullName ?? "",
+    phone: user?.phone ?? "",
+    email: user?.email ?? "",
+  };
+  const [draft, setDraft] = useState<UserProfile>({
+    fullName: "",
+    phone: "",
+    email: "",
+  });
 
   useEffect(() => {
     if (hydrated && user?.role === "ADMIN") {
@@ -35,7 +43,13 @@ export default function ProfilePage() {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    setProfile(draft);
+    if (user) {
+      setUser({
+        ...user,
+        fullName: draft.fullName,
+        phone: draft.phone,
+      });
+    }
     setProfileMode("view");
     setNotice({ type: "ok", text: "Cập nhật thông tin cá nhân thành công!" });
   };
@@ -53,6 +67,18 @@ export default function ProfilePage() {
     setPasswords({ current: "", next: "", confirm: "" });
     setProfileMode("view");
     setNotice({ type: "ok", text: "Đổi mật khẩu thành công!" });
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      router.push("/login");
+    } catch (error) {
+      setNotice({
+        type: "err",
+        text: error instanceof Error ? error.message : "Không thể đăng xuất.",
+      });
+    }
   };
 
   return (
@@ -128,10 +154,7 @@ export default function ProfilePage() {
 
               <button
                 type="button"
-                onClick={() => {
-                  logout();
-                  router.push("/login");
-                }}
+                onClick={handleLogout}
                 className="flex w-full items-center justify-between border-t border-gray-100 px-4 py-3.5 text-sm font-bold text-gray-700 transition hover:bg-red-50 hover:text-red-600"
               >
                 <span className="flex items-center gap-3">
@@ -186,18 +209,6 @@ export default function ProfilePage() {
                         <dt className="text-gray-400">Email</dt>
                         <dd className="font-semibold text-gray-900">
                           {profile.email}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between py-3.5">
-                        <dt className="text-gray-400">Giới tính</dt>
-                        <dd className="font-semibold text-gray-900">
-                          {profile.gender}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between py-3.5">
-                        <dt className="text-gray-400">Ngày sinh</dt>
-                        <dd className="font-semibold text-gray-900">
-                          {profile.dateOfBirth}
                         </dd>
                       </div>
                     </dl>
@@ -260,57 +271,8 @@ export default function ProfilePage() {
                         <input
                           type="email"
                           value={draft.email}
-                          onChange={(e) =>
-                            setDraft({ ...draft, email: e.target.value })
-                          }
-                          className="w-full bg-transparent text-sm font-medium text-gray-900 outline-none"
-                        />
-                      </div>
-
-                      <div className="px-1">
-                        <span className="block text-xs text-gray-400">
-                          Giới tính
-                        </span>
-                        <div className="mt-2 flex items-center gap-8 text-sm">
-                          <label className="flex cursor-pointer items-center gap-2">
-                            <input
-                              type="radio"
-                              name="gender"
-                              checked={draft.gender === "Nam"}
-                              onChange={() =>
-                                setDraft({ ...draft, gender: "Nam" })
-                              }
-                              className="h-4 w-4 accent-blue-600"
-                            />
-                            <span>Nam</span>
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-2">
-                            <input
-                              type="radio"
-                              name="gender"
-                              checked={draft.gender === "Nữ"}
-                              onChange={() =>
-                                setDraft({ ...draft, gender: "Nữ" })
-                              }
-                              className="h-4 w-4 accent-blue-600"
-                            />
-                            <span>Nữ</span>
-                          </label>
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl border border-gray-300 px-3.5 py-2 focus-within:border-orange-500">
-                        <label className="block text-[11px] text-gray-400">
-                          Ngày sinh
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.dateOfBirth}
-                          onChange={(e) =>
-                            setDraft({ ...draft, dateOfBirth: e.target.value })
-                          }
-                          placeholder="DD/MM/YYYY"
-                          className="w-full bg-transparent text-sm font-medium text-gray-900 outline-none"
+                          readOnly
+                          className="w-full bg-transparent text-sm font-medium text-gray-500 outline-none"
                         />
                       </div>
 

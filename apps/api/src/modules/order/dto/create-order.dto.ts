@@ -1,8 +1,8 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateNested,
+  IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateNested,
 } from 'class-validator';
-import { PaymentMethod } from '../../payment/entities/payment.enums.js';
+import { PaymentMethod, SUPPORTED_PAYMENT_METHODS } from '../../payment/entities/payment.enums.js';
 
 class ShippingAddressDto {
   @IsString()
@@ -24,7 +24,7 @@ export class CreateOrderDto {
   @Type(() => ShippingAddressDto)
   shippingAddress!: ShippingAddressDto;
 
-  @IsEnum(PaymentMethod)
+  @IsIn(SUPPORTED_PAYMENT_METHODS, { message: 'Phương thức thanh toán chưa được hỗ trợ' })
   paymentMethod!: PaymentMethod;
 
   @IsOptional()

@@ -1,12 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import {
-  INITIAL_PRODUCTS,
-  formatVnd,
-  type Product,
-} from "@/data/mockData";
+import type { Product } from "@/features/products/types";
+import { getProducts } from "@/features/products/api";
+import { formatVnd } from "@/lib/format-price";
 import { EditIcon, SearchIcon, TrashIcon } from "@/components/Icons";
 
 const CATEGORY_BADGE_STYLE: Record<Product["categoryColor"], string> = {
@@ -18,7 +16,9 @@ const CATEGORY_BADGE_STYLE: Record<Product["categoryColor"], string> = {
 };
 
 export default function AdminProductsPage() {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [brandFilter, setBrandFilter] = useState("ALL");
@@ -31,12 +31,31 @@ export default function AdminProductsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
-    category: "Thức ăn chó",
-    brand: "Royal Canin",
-    price: "199000",
-    stock: "50",
+    category: "",
+    brand: "",
+    price: "",
+    stock: "",
     status: "ACTIVE" as Product["status"],
   });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getProducts(controller.signal, true)
+      .then((items) => {
+        if (!controller.signal.aborted) setProducts(items);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(
+            error instanceof Error ? error.message : "Không thể tải sản phẩm.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
 
   const categories = useMemo(
     () => Array.from(new Set(products.map((p) => p.category))),
@@ -77,10 +96,10 @@ export default function AdminProductsPage() {
     setEditingId(null);
     setForm({
       name: "",
-      category: "Thức ăn chó",
-      brand: "Royal Canin",
-      price: "199000",
-      stock: "50",
+      category: categories[0] ?? "",
+      brand: brands[0] ?? "",
+      price: "",
+      stock: "",
       status: "ACTIVE",
     });
     setModalOpen(true);
@@ -163,6 +182,11 @@ export default function AdminProductsPage() {
           Quản lý danh sách sản phẩm trong cửa hàng
         </p>
       </div>
+      {loadError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
 
       {/* Filter Toolbar + Add Button */}
       <div className="flex flex-wrap items-center gap-3">
@@ -332,7 +356,14 @@ export default function AdminProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {paginated.map((product) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                    Đang tải sản phẩm...
+                  </td>
+                </tr>
+              ) : (
+                paginated.map((product) => (
                 <tr
                   key={product.id}
                   className="transition hover:bg-orange-50/30"
@@ -352,6 +383,7 @@ export default function AdminProductsPage() {
                           src={product.image}
                           alt={product.name}
                           fill
+                          unoptimized
                           sizes="44px"
                           className="object-contain p-1"
                         />
@@ -413,7 +445,8 @@ export default function AdminProductsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -507,23 +540,28 @@ export default function AdminProductsPage() {
                   }
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
                 >
-                  <option>Thức ăn chó</option>
-                  <option>Thức ăn mèo</option>
-                  <option>Đồ chơi</option>
-                  <option>Vệ sinh</option>
-                  <option>Phụ kiện</option>
+                  {categories.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold text-gray-600">
                   Thương hiệu
                 </label>
-                <input
-                  type="text"
+                <select
                   value={form.brand}
                   onChange={(e) => setForm({ ...form, brand: e.target.value })}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
-                />
+                >
+                  {brands.map((brand) => (
+                    <option key={brand} value={brand}>
+                      {brand}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -570,6 +608,7 @@ export default function AdminProductsPage() {
               >
                 <option value="ACTIVE">Đang bán</option>
                 <option value="HIDDEN">Đang ẩn</option>
+                <option value="DRAFT">Bản nháp</option>
               </select>
             </div>
 

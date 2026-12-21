@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -25,6 +25,7 @@ export default function AdminLayout({
   const pathname = usePathname();
   const router = useRouter();
   const { user, hydrated, logout } = useAuth();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -35,9 +36,14 @@ export default function AdminLayout({
     }
   }, [hydrated, user, router]);
 
-  const handleLogout = () => {
-    logout();
-    router.replace("/login");
+  const handleLogout = async () => {
+    setLogoutError(null);
+    try {
+      await logout();
+      router.replace("/login");
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : "Không thể đăng xuất.");
+    }
   };
 
   if (!hydrated || !user || user.role !== "ADMIN") {
@@ -150,7 +156,10 @@ export default function AdminLayout({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-8">
+          {logoutError && <p role="alert" className="mb-4 text-sm text-red-600">{logoutError}</p>}
+          {children}
+        </main>
       </div>
     </div>
   );

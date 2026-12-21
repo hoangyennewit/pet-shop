@@ -1,10 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import type { Coupon, Product } from "@/data/mockData";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { Coupon } from "@/features/promotions/types";
+import { getActivePromotions } from "@/features/promotions/api";
+import { syncCart } from "@/features/cart/api";
+import type { Product } from "@/features/products/types";
 import {
   calculatePriceLocal,
-  fetchCartQuoteFromApi,
   type PriceBreakdown,
   type ShippingCarrierId,
 } from "@/lib/pricing";
@@ -17,11 +19,12 @@ export interface CartItem {
 
 interface CartContextValue {
   items: CartItem[];
+  availableCoupons: Coupon[];
+  availableCouponsError: string | null;
   appliedCoupon: Coupon | null;
   shippingZoneId: string | null;
   carrier: ShippingCarrierId;
   pricingBreakdown: PriceBreakdown;
-  serverSynced: boolean;
   totalCount: number;
   selectedSubtotal: number;
   shippingFee: number;
@@ -36,16 +39,32 @@ interface CartContextValue {
   setShippingZoneId: (zoneId: string | null) => void;
   setCarrier: (carrier: ShippingCarrierId) => void;
   applyCoupon: (coupon: Coupon | null) => void;
+  syncCartToBackend: () => Promise<number>;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>([]);
+  const [availableCouponsError, setAvailableCouponsError] = useState<string | null>(null);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [shippingZoneId, setShippingZoneId] = useState<string | null>(null);
   const [carrier, setCarrier] = useState<ShippingCarrierId>("standard");
-  const [serverQuote, setServerQuote] = useState<PriceBreakdown | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getActivePromotions(controller.signal)
+      .then(setAvailableCoupons)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setAvailableCouponsError(
+            error instanceof Error ? error.message : "Không thể tải voucher.",
+          );
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
   const totalCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const selectedItems = useMemo(
@@ -61,38 +80,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           product: i.product,
           quantity: i.quantity,
         })),
+        coupons: availableCoupons,
         voucherCode: appliedCoupon?.code ?? null,
         shippingZoneId,
         carrier,
       }),
-    [selectedItems, appliedCoupon, shippingZoneId, carrier],
+    [selectedItems, appliedCoupon, shippingZoneId, carrier, availableCoupons],
   );
 
-  // Sync with Backend Pricing API whenever items / voucher / address / carrier change
-  useEffect(() => {
-    let cancelled = false;
-    const payload = {
-      items: selectedItems.map((i) => ({
-        productId: i.product.id,
-        quantity: i.quantity,
-      })),
-      voucherCode: appliedCoupon?.code ?? null,
-      shippingZoneId,
-      carrier,
-    };
+  const pricingBreakdown = localBreakdown;
 
-    void fetchCartQuoteFromApi(payload).then((quote) => {
-      if (!cancelled) {
-        setServerQuote(quote);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedItems, appliedCoupon, shippingZoneId, carrier]);
-
-  const pricingBreakdown = serverQuote ?? localBreakdown;
+  const syncCartToBackend = useCallback(async () => {
+    const cartItems = items.flatMap(({ product, quantity, selected }) =>
+      product.variantId
+        ? [{ variantId: product.variantId, quantity, selected }]
+        : [],
+    );
+    if (cartItems.length !== items.length) {
+      throw new Error("Một số sản phẩm trong giỏ chưa có biến thể để đặt hàng.");
+    }
+    const result = await syncCart(
+      cartItems,
+    );
+    return result.itemCount;
+  }, [items]);
 
   const addToCart = (product: Product, qty = 1) => {
     setItems((prev) => {
@@ -147,11 +158,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     <CartContext.Provider
       value={{
         items,
+        availableCoupons,
+        availableCouponsError,
         appliedCoupon,
         shippingZoneId,
         carrier,
         pricingBreakdown,
-        serverSynced: serverQuote !== null,
         totalCount,
         selectedSubtotal: pricingBreakdown.discountedSubtotal,
         shippingFee: pricingBreakdown.shippingFee,
@@ -166,6 +178,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         setShippingZoneId,
         setCarrier,
         applyCoupon,
+        syncCartToBackend,
       }}
     >
       {children}

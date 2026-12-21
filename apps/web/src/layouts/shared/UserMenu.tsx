@@ -18,6 +18,7 @@ function initials(name: string) {
 
 export function UserMenu({ user, onLogout }: UserMenuProps) {
   const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,6 +36,15 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
   }, [open]);
 
   const dashboard = user.role === 'CUSTOMER' ? null : roleHome[user.role];
+  const handleLogout = async () => {
+    setOpen(false);
+    setLogoutError(null);
+    try {
+      await onLogout();
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Không thể đăng xuất.');
+    }
+  };
   const itemClass =
     'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-neutral-700 hover:bg-orange-50';
 
@@ -55,6 +65,12 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
           initials(user.fullName)
         )}
       </button>
+
+      {logoutError && (
+        <p role="alert" className="absolute right-0 mt-2 w-60 rounded-lg bg-red-50 p-2 text-xs text-red-700">
+          {logoutError}
+        </p>
+      )}
 
       {open && (
         <div
@@ -79,10 +95,7 @@ export function UserMenu({ user, onLogout }: UserMenuProps) {
             type="button"
             role="menuitem"
             className={itemClass}
-            onClick={async () => {
-              setOpen(false);
-              await onLogout();
-            }}
+            onClick={handleLogout}
           >
             <LogOut className="h-4 w-4" aria-hidden /> Đăng xuất
           </button>

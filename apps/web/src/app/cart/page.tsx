@@ -30,7 +30,6 @@ export default function CartPage() {
     shippingZoneId,
     carrier,
     pricingBreakdown,
-    serverSynced,
     selectedSubtotal,
     shippingFee,
     discountAmount,
@@ -256,11 +255,6 @@ export default function CartPage() {
                   <h2 className="text-base font-bold text-gray-900">
                     Tóm tắt đơn hàng
                   </h2>
-                  {serverSynced && (
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                      API xác thực
-                    </span>
-                  )}
                 </div>
 
                 <dl className="mt-4 space-y-2.5 text-sm">

@@ -3,13 +3,16 @@
 import { useCheckout } from '../hooks/use-checkout';
 import { useCheckoutData } from '../hooks/use-checkout-data';
 import type { CheckoutData } from '../types';
+import { useCart } from '@/context/CartContext';
 import { OrderSummary } from './order-summary';
 import { PaymentMethods } from './payment-methods';
 import { QrPaymentDialog } from './qr-payment-dialog';
 import { ShippingForm } from './shipping-form';
 
 export function CheckoutPage() {
-  const { data, error } = useCheckoutData();
+  const { items: cartItems, syncCartToBackend } = useCart();
+  const syncLocalCart = cartItems.length > 0 ? syncCartToBackend : undefined;
+  const { data, error } = useCheckoutData(syncLocalCart);
 
   if (error) return <p role="alert" className="p-8 text-center text-red-600">{error}</p>;
   if (!data) return <p className="p-8 text-center text-slate-500">Đang tải thông tin thanh toán...</p>;
@@ -20,7 +23,8 @@ export function CheckoutPage() {
 
 // Tách riêng để state khởi tạo từ dữ liệu đã tải xong
 function CheckoutView({ data }: { data: CheckoutData }) {
-  const c = useCheckout(data);
+  const { clearSelectedItems } = useCart();
+  const c = useCheckout(data, clearSelectedItems);
 
   return (
     <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[1fr_420px]">
@@ -49,10 +53,10 @@ function CheckoutView({ data }: { data: CheckoutData }) {
         <button
           type="button"
           onClick={c.placeOrder}
-          disabled={c.submitting}
+          disabled={c.submitting || !!c.orderId}
           className="h-14 w-full rounded-full bg-[#e8260a] font-bold text-white disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#e8260a] outline-none"
         >
-          {c.submitting ? 'Đang đặt hàng...' : 'Đặt hàng'}
+          {c.submitting ? 'Đang đặt hàng...' : c.orderId ? 'Đã đặt hàng' : 'Đặt hàng'}
         </button>
       </aside>
 

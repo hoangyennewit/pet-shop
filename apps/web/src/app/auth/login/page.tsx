@@ -75,15 +75,29 @@ function EyeIcon({ visible }: { visible: boolean }) {
 
 function LoginForm() {
   const router = useRouter();
-  const { setUser } = useAuth();
+  const { setUser, login } = useAuth();
   const [mode, setMode] = useState<AuthMode>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [googleError, setGoogleError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const isLogin = mode === "login";
+
+  const loginWithPassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setGoogleError("");
+    setSubmitting(true);
+    const result = await login(email, password);
+    setSubmitting(false);
+    if (!result.ok) {
+      setGoogleError(result.message ?? "Đăng nhập thất bại. Vui lòng thử lại.");
+      return;
+    }
+    router.replace(result.role === "ADMIN" ? "/admin/products" : "/");
+  };
 
   const loginWithGoogle = async (idToken?: string) => {
     if (!idToken) {
@@ -164,10 +178,7 @@ function LoginForm() {
           </div>
         </div>
 
-        <form
-          className="space-y-[17px]"
-          onSubmit={(event) => event.preventDefault()}
-        >
+        <form className="space-y-[17px]" onSubmit={loginWithPassword}>
           {!isLogin && (
             <div>
               <label
@@ -264,9 +275,10 @@ function LoginForm() {
 
           <button
             type="submit"
-            className="h-[62px] w-full rounded-[19px] bg-[#ff7013] text-lg font-bold text-white shadow-[0_4px_8px_rgba(255,112,19,0.25)] transition hover:bg-[#f5660b] active:translate-y-px"
+            disabled={submitting}
+            className="h-[62px] w-full rounded-[19px] bg-[#ff7013] text-lg font-bold text-white shadow-[0_4px_8px_rgba(255,112,19,0.25)] transition hover:bg-[#f5660b] active:translate-y-px disabled:opacity-60"
           >
-            {isLogin ? "Đăng nhập" : "Đăng ký"}
+            {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
           </button>
         </form>
 

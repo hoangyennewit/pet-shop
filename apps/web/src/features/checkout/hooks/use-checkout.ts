@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { createOrder, saveDefaultAddress } from '../api';
+import { createOrder, createZaloPayPayment, saveDefaultAddress } from '../api';
 import type {
   AddressForm,
   CheckoutData,
@@ -18,7 +18,7 @@ const EMPTY: AddressForm = { fullName: '', address: '', phone: '', email: '' };
 const sameAddress = (a: AddressForm, b: AddressForm | null) =>
   !!b && a.fullName === b.fullName && a.address === b.address && a.phone === b.phone && a.email === b.email;
 
-export function useCheckout(data: CheckoutData) {
+export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
   const router = useRouter();
   const [form, setForm] = useState<AddressForm>(data.address ?? EMPTY);
   const [savedAddress, setSavedAddress] = useState(data.address);
@@ -66,18 +66,32 @@ export function useCheckout(data: CheckoutData) {
     setSubmitting(true);
     setMessage(null);
     try {
+      const promotion = vouchers.shop ?? vouchers.system ?? vouchers.shipping;
       const result = await createOrder({
-        items: data.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
-        shipping: form,
-        voucherCodes: Object.values(vouchers).flatMap((v) => (v ? [v.code] : [])),
+        shippingAddress: {
+          recipientName: form.fullName,
+          phone: form.phone,
+          address: form.address,
+        },
         paymentMethod: payment,
+        ...(promotion ? { promotionCode: promotion.code } : {}),
       });
+      setOrderId(result.orderId);
+      onOrderCreated();
+
+      if (payment === 'ZALOPAY') {
+        const paymentLink = await createZaloPayPayment(result.orderId);
+        window.location.assign(paymentLink.orderUrl);
+        return;
+      }
 
       if (result.paymentUrl) window.location.assign(result.paymentUrl);
       else if (result.qr) {
-        setOrderId(result.orderId);
         setQr(result.qr);
-      } else router.push(`/orders/${result.orderId}`);
+      } else {
+        setMessage('Đặt hàng thành công! Đang chuyển về trang chủ...');
+        window.setTimeout(() => router.replace('/'), 2000);
+      }
     } catch (err) {
       setMessage((err as Error).message);
     } finally {
@@ -92,7 +106,7 @@ export function useCheckout(data: CheckoutData) {
     setDefaultAddress, savingDefault,
     vouchers, setVouchers,
     payment, setPayment,
-    totals, placeOrder, submitting, message,
+    totals, placeOrder, submitting, message, orderId,
     qr, closeQr: () => setQr(null),
     goToOrder: () => orderId && router.push(`/orders/${orderId}`),
   };

@@ -3,12 +3,19 @@
 import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import { useCart } from "@/context/CartContext";
-import { formatVnd, type Product } from "@/data/mockData";
+import type { Product } from "@/features/products/types";
+import { formatVnd } from "@/lib/format-price";
 import { calculatePriceLocal } from "@/lib/pricing";
 import { CartIcon } from "@/components/Icons";
 
 export function ProductCard({ product }: { product: Product }) {
-  const { addToCart, appliedCoupon, shippingZoneId, carrier } = useCart();
+  const {
+    addToCart,
+    appliedCoupon,
+    availableCoupons,
+    shippingZoneId,
+    carrier,
+  } = useCart();
   const [added, setAdded] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
 
@@ -16,11 +23,12 @@ export function ProductCard({ product }: { product: Product }) {
     () =>
       calculatePriceLocal({
         items: [{ product, quantity: 1 }],
+        coupons: availableCoupons,
         voucherCode: appliedCoupon?.code ?? null,
         shippingZoneId,
         carrier,
       }),
-    [product, appliedCoupon, shippingZoneId, carrier],
+    [product, appliedCoupon, availableCoupons, shippingZoneId, carrier],
   );
 
   const hasDiscount =
@@ -39,6 +47,7 @@ export function ProductCard({ product }: { product: Product }) {
           src={product.image}
           alt={product.name}
           fill
+          unoptimized
           sizes="(max-width: 640px) 50vw, 260px"
           className="object-contain p-3 transition duration-300 group-hover:scale-105"
         />

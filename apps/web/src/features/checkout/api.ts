@@ -1,24 +1,88 @@
 import type { AddressForm, CheckoutData, CreateOrderInput, CreateOrderResult } from './types';
+import { apiRequest } from '@/lib/api-request';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(body?.message ?? 'Có lỗi xảy ra, vui lòng thử lại');
-  }
-  return res.json() as Promise<T>;
+interface CheckoutApiItem {
+  variantId: string;
+  productName: string;
+  variantName: string;
+  unitPrice: number;
+  quantity: number;
 }
 
-export const getCheckoutData = () => request<CheckoutData>('/checkout');
+interface CheckoutApiResponse {
+  items: CheckoutApiItem[];
+  address: {
+    recipientName: string;
+    phone: string;
+    address: string;
+  } | null;
+  profile: {
+    fullName: string;
+    phone: string | null;
+    email: string;
+  };
+  vouchers: {
+    code: string;
+    name: string;
+    type: 'PERCENT' | 'FIXED' | 'FREE_SHIP';
+    value: number;
+    maxDiscountAmount: number | null;
+    minOrderValue: number;
+    expiresAt: string;
+  }[];
+  summary: { shippingFee: number };
+}
+
+export async function getCheckoutData(): Promise<CheckoutData> {
+  const data = await apiRequest<CheckoutApiResponse>('/checkout');
+  return {
+    items: data.items.map((item) => ({
+      productId: item.variantId,
+      name:
+        item.variantName && item.variantName !== 'Mặc định'
+          ? `${item.productName} - ${item.variantName}`
+          : item.productName,
+      unitPrice: item.unitPrice,
+      quantity: item.quantity,
+    })),
+    address: data.address
+      ? {
+          fullName: data.address.recipientName,
+          address: data.address.address,
+          phone: data.address.phone,
+          email: data.profile.email,
+        }
+      : null,
+    vouchers: data.vouchers.map((voucher) => ({
+      id: voucher.code,
+      code: voucher.code,
+      title: voucher.name,
+      scope: voucher.type === 'FREE_SHIP' ? 'SHIPPING' : 'SYSTEM',
+      discountType: voucher.type,
+      value: voucher.value,
+      ...(voucher.maxDiscountAmount !== null
+        ? { maxDiscount: voucher.maxDiscountAmount }
+        : {}),
+      minOrder: voucher.minOrderValue,
+    })),
+    shippingFee: data.summary.shippingFee,
+  };
+}
 
 export const saveDefaultAddress = (a: AddressForm) =>
-  request<void>('/users/me/addresses/default', { method: 'PUT', body: JSON.stringify(a) });
+  apiRequest<void>('/users/me/addresses/default', { method: 'PUT', body: JSON.stringify(a) });
 
-export const createOrder = (input: CreateOrderInput) =>
-  request<CreateOrderResult>('/orders', { method: 'POST', body: JSON.stringify(input) });
+export async function createOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
+  const order = await apiRequest<{ id: string }>('/orders', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return { orderId: order.id };
+}
+
+export function createZaloPayPayment(orderId: string): Promise<{ orderUrl: string }> {
+  return apiRequest<{ orderUrl: string }>(
+    `/payments/zalopay/orders/${encodeURIComponent(orderId)}`,
+    { method: 'POST' },
+  );
+}

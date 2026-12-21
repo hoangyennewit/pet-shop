@@ -9,12 +9,8 @@ import { PromoBannerCarousel } from "@/components/PromoBannerCarousel";
 import { HeroFinder, type FinderFilters } from "@/components/HeroFinder";
 import { ProductCard } from "@/components/ProductCard";
 import { CategoryIconSvg } from "@/components/Icons";
-import {
-  AVAILABLE_COUPONS,
-  HOME_CAT_CATEGORIES,
-  HOME_DOG_CATEGORIES,
-  INITIAL_PRODUCTS,
-} from "@/data/mockData";
+import type { Product } from "@/features/products/types";
+import { getProducts } from "@/features/products/api";
 import {
   SHIPPING_CARRIERS,
   SHIPPING_ZONES,
@@ -28,6 +24,8 @@ export default function HomePage() {
     shippingZoneId,
     carrier,
     appliedCoupon,
+    availableCoupons,
+    availableCouponsError,
     setShippingZoneId,
     setCarrier,
     applyCoupon,
@@ -38,6 +36,36 @@ export default function HomePage() {
     ageStage: "ALL",
     usageNeed: "ALL",
   });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void getProducts(controller.signal)
+      .then((loadedProducts) => {
+        if (!controller.signal.aborted) {
+          setProducts(loadedProducts);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setProductsError(
+            error instanceof Error
+              ? error.message
+              : "Không thể tải danh sách sản phẩm.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setProductsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (hydrated && user?.role === "ADMIN") {
@@ -46,7 +74,7 @@ export default function HomePage() {
   }, [hydrated, user, router]);
 
   const filteredProducts = useMemo(() => {
-    return INITIAL_PRODUCTS.filter((p) => {
+    return products.filter((p) => {
       if (p.status !== "ACTIVE") return false;
       if (
         filters.petType !== "ALL" &&
@@ -67,10 +95,21 @@ export default function HomePage() {
       }
       return true;
     });
-  }, [filters]);
+  }, [products, filters]);
 
-  const activeCategories =
-    petTab === "dog" ? HOME_DOG_CATEGORIES : HOME_CAT_CATEGORIES;
+  const activeCategories = useMemo(() => {
+    const petType = petTab === "dog" ? "Chó" : "Mèo";
+    const categoryNames = new Set(
+      products
+        .filter((product) => product.petType === petType || product.petType === "Chó & Mèo")
+        .map((product) => product.category),
+    );
+
+    return Array.from(categoryNames, (label) => ({
+      id: `${petTab}-${label}`,
+      label,
+    }));
+  }, [petTab, products]);
 
   const hasActiveFilters =
     filters.petType !== "ALL" ||
@@ -263,18 +302,23 @@ export default function HomePage() {
                   onChange={(e) => {
                     const code = e.target.value;
                     const found =
-                      AVAILABLE_COUPONS.find((c) => c.code === code) ?? null;
+                      availableCoupons.find((c) => c.code === code) ?? null;
                     applyCoupon(found);
                   }}
                   className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
                 >
                   <option value="">Không áp dụng voucher</option>
-                  {AVAILABLE_COUPONS.map((c) => (
+                  {availableCoupons.map((c) => (
                     <option key={c.id} value={c.code}>
                       {c.code} — {c.title}
                     </option>
                   ))}
                 </select>
+                {availableCouponsError && (
+                  <p role="alert" className="mt-1 text-xs text-red-600">
+                    {availableCouponsError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -288,7 +332,22 @@ export default function HomePage() {
             )}
           </div>
 
-          {filteredProducts.length === 0 ? (
+          {productsLoading ? (
+            <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 py-14 text-center">
+              <p className="text-sm font-medium text-gray-600">
+                Đang tải sản phẩm...
+              </p>
+            </div>
+          ) : productsError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-red-200 bg-red-50 py-14 text-center"
+            >
+              <p className="text-sm font-medium text-red-700">
+                Không thể tải sản phẩm: {productsError}
+              </p>
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 py-14 text-center">
               <p className="text-sm font-medium text-gray-600">
                 Không tìm thấy sản phẩm phù hợp với bộ lọc hiện tại.

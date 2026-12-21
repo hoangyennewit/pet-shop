@@ -11,6 +11,7 @@ import {
 } from './interfaces/index.js';
 import { PaymentRepository } from './payment.repository.js';
 import { CodProvider } from './providers/cod.provider.js';
+import { ConfirmPaymentInput } from './interfaces/confirm-payment-input.js';
 
 @Injectable()
 export class PaymentService {
@@ -52,45 +53,81 @@ export class PaymentService {
   }
 
   // ---------------------------------------------------------------------------
+  // 3. Xác nhận đã nhận tiền (dùng chung cho chuyển khoản, ZaloPay, ...)
+  // ---------------------------------------------------------------------------
+  async confirmPaid(input: ConfirmPaymentInput): Promise<void> {
+    const orderId = await this.dataSource.transaction(async (em) => {
+      const payment = await this.repo.lockByOrderCode(em, input.orderCode, input.method);
+      if (!payment) throw new NotFoundException('Không tìm thấy giao dịch cho mã đơn này');
+
+      // Cổng thanh toán có thể gửi lặp: cùng giao dịch thì coi như đã xử lý xong
+      if (payment.status === PaymentStatus.PAID && payment.transactionId === input.transactionId) {
+        return payment.orderId;
+      }
+      const usedBy = await this.repo.findIdByTransactionId(em, input.method, input.transactionId);
+      if (usedBy && usedBy !== payment.id) {
+        throw new ConflictException('Mã giao dịch đã được dùng cho đơn khác');
+      }
+      if (payment.status !== PaymentStatus.PENDING) {
+        throw new ConflictException(
+          `Giao dịch đang ở trạng thái ${payment.status}, cần đối soát thủ công`,
+        );
+      }
+      if (Math.round(payment.amount) !== input.amount) {
+        throw new BadRequestException(
+          `Số tiền không khớp (cần ${payment.amount}, nhận ${input.amount})`,
+        );
+      }
+
+      await this.repo.markPaid(em, payment.id, input.transactionId, input.raw);
+      return payment.orderId;
+    });
+
+    // Chạy sau khi giao dịch đã commit. Nếu bước này lỗi, lần gọi lại sẽ đi vào
+    // nhánh "đã xử lý" ở trên rồi thử xác nhận đơn lần nữa.
+    await this.orders.confirmAfterPayment(orderId);
+  }
+
+  // ---------------------------------------------------------------------------
   // 2. Xác nhận đã nhận tiền chuyển khoản (gọi từ webhook đã xác thực)
   // ---------------------------------------------------------------------------
-//   async confirmBankTransfer(input: ConfirmBankTransferInput): Promise<void> {
-//     const orderCode = extractOrderCode(input.transferContent);
-//     if (!orderCode) {
-//       throw new BadRequestException('Nội dung chuyển khoản không chứa mã đơn hàng');
-//     }
+  async confirmBankTransfer(input: ConfirmBankTransferInput): Promise<void> {
+    const orderCode = extractOrderCode(input.transferContent);
+    if (!orderCode) {
+      throw new BadRequestException('Nội dung chuyển khoản không chứa mã đơn hàng');
+    }
 
-//     const orderId = await this.dataSource.transaction(async (em) => {
-//       const payment = await this.repo.lockBankTransferByOrderCode(em, orderCode);
-//       if (!payment) throw new NotFoundException('Không tìm thấy giao dịch cho mã đơn này');
+    const orderId = await this.dataSource.transaction(async (em) => {
+      const payment = await this.repo.lockBankTransferByOrderCode(em, orderCode);
+      if (!payment) throw new NotFoundException('Không tìm thấy giao dịch cho mã đơn này');
 
-//       // Webhook có thể gửi lặp: cùng giao dịch thì coi như đã xử lý xong
-//       if (payment.status === PaymentStatus.PAID && payment.transactionId === input.transactionId) {
-//         return payment.orderId;
-//       }
-//       const usedBy = await this.repo.findIdByTransactionId(
-//         em, PaymentMethod.BANK_TRANSFER, input.transactionId,
-//       );
-//       if (usedBy && usedBy !== payment.id) {
-//         throw new ConflictException('Mã giao dịch đã được dùng cho đơn khác');
-//       }
-//       if (payment.status !== PaymentStatus.PENDING) {
-//         throw new ConflictException(
-//           `Giao dịch đang ở trạng thái ${payment.status}, cần đối soát thủ công`,
-//         );
-//       }
-//       if (Math.round(payment.amount) !== input.amount) {
-//         throw new BadRequestException(
-//           `Số tiền không khớp (cần ${payment.amount}, nhận ${input.amount})`,
-//         );
-//       }
+      // Webhook có thể gửi lặp: cùng giao dịch thì coi như đã xử lý xong
+      if (payment.status === PaymentStatus.PAID && payment.transactionId === input.transactionId) {
+        return payment.orderId;
+      }
+      const usedBy = await this.repo.findIdByTransactionId(
+        em, PaymentMethod.BANK_TRANSFER, input.transactionId,
+      );
+      if (usedBy && usedBy !== payment.id) {
+        throw new ConflictException('Mã giao dịch đã được dùng cho đơn khác');
+      }
+      if (payment.status !== PaymentStatus.PENDING) {
+        throw new ConflictException(
+          `Giao dịch đang ở trạng thái ${payment.status}, cần đối soát thủ công`,
+        );
+      }
+      if (Math.round(payment.amount) !== input.amount) {
+        throw new BadRequestException(
+          `Số tiền không khớp (cần ${payment.amount}, nhận ${input.amount})`,
+        );
+      }
 
-//       await this.repo.markPaid(em, payment.id, input.transactionId, input.raw);
-//       return payment.orderId;
-//     });
+      await this.repo.markPaid(em, payment.id, input.transactionId, input.raw);
+      return payment.orderId;
+    });
 
-//     // Chạy sau khi giao dịch đã commit. Nếu bước này lỗi, webhook gửi lại
-//     // sẽ đi vào nhánh "đã xử lý" ở trên rồi thử xác nhận đơn lần nữa.
-//     await this.orders.confirmAfterPayment(orderId);
-//     }
+    // Chạy sau khi giao dịch đã commit. Nếu bước này lỗi, webhook gửi lại
+    // sẽ đi vào nhánh "đã xử lý" ở trên rồi thử xác nhận đơn lần nữa.
+    await this.orders.confirmAfterPayment(orderId);
+    }
 }

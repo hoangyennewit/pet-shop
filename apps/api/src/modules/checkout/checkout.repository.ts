@@ -41,10 +41,10 @@ export class CheckoutRepository {
 
   async findProfile(em: EntityManager, userId: string) {
     const rows = await em.query<CheckoutProfile[]>(
-      `SELECT full_name AS "fullName", phone FROM users WHERE id = $1`,
+      `SELECT full_name AS "fullName", phone, email FROM users WHERE id = $1`,
       [userId],
     );
-    return rows[0] ?? { fullName: '', phone: null };
+    return rows[0] ?? { fullName: '', phone: null, email: '' };
   }
 
   /** Các mã đang hiệu lực và còn lượt dùng. */

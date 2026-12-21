@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { calcDiscount, calcShippingFeeFromConfig } from '../order/order-pricing.js';
-import { PaymentMethod } from '../payment/entities/payment.enums.js';
+import { SUPPORTED_PAYMENT_METHODS } from '../payment/entities/payment.enums.js';
 import { toUserAddress } from '../user/user-address.util.js';
 import { CheckoutRepository } from './checkout.repository.js';
 import { CheckoutData } from './interfaces/index.js';
@@ -39,6 +39,8 @@ export class CheckoutService {
           code: v.code,
           name: v.name,
           type: v.discountType,
+          value: Number(v.discountValue),
+          maxDiscountAmount: v.maxDiscountAmount ? Number(v.maxDiscountAmount) : null,
           minOrderValue: Number(v.minOrderValue),
           eligible,
           discountAmount: eligible ? calcDiscount(v, subtotal, shippingFee) : 0,
@@ -46,7 +48,7 @@ export class CheckoutService {
         };
       }),
       summary: { subtotal, shippingFee, discount: 0, total: subtotal + shippingFee },
-      paymentMethods: [PaymentMethod.COD, PaymentMethod.BANK_TRANSFER],
+      paymentMethods: [...SUPPORTED_PAYMENT_METHODS],
     };
   }
 }

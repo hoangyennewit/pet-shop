@@ -11,6 +11,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!hydrated || !user) return;
@@ -21,25 +22,27 @@ export default function LoginPage() {
     }
   }, [hydrated, user, router]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const result = login(email, password);
-    if (!result.ok) {
-      setError(result.message ?? "Đăng nhập thất bại.");
-      return;
+    setSubmitting(true);
+    try {
+      const result = await login(email, password);
+      if (!result.ok) {
+        setError(result.message ?? "Đăng nhập thất bại.");
+        return;
+      }
+      const requestedPath = new URLSearchParams(window.location.search).get("redirect");
+      const redirectPath =
+        requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+          ? requestedPath
+          : result.role === "ADMIN"
+            ? "/admin/products"
+            : "/";
+      router.replace(redirectPath);
+    } finally {
+      setSubmitting(false);
     }
-    if (result.role === "ADMIN") {
-      router.replace("/admin/products");
-    } else {
-      router.replace("/");
-    }
-  };
-
-  const fillDemo = (demoEmail: string, demoPassword: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError(null);
   };
 
   return (
@@ -93,36 +96,12 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-orange-500 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600"
+            disabled={submitting}
+            className="w-full rounded-xl bg-orange-500 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 disabled:opacity-60"
           >
-            Đăng nhập
+            {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
           </button>
         </form>
-
-        {/* Tài khoản mẫu để test phân quyền User vs Admin */}
-        <div className="mt-6 rounded-2xl border border-orange-100 bg-orange-50/60 p-4">
-          <p className="text-xs font-bold text-orange-800">
-            Tài khoản demo (bấm để điền nhanh):
-          </p>
-          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => fillDemo("user@pawjoy.vn", "123456")}
-              className="rounded-xl border border-orange-200 bg-white px-3 py-2 text-left transition hover:border-orange-400"
-            >
-              <p className="text-xs font-bold text-gray-900">Khách hàng (User)</p>
-              <p className="mt-0.5 text-[11px] text-gray-500">user@pawjoy.vn</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo("admin@pawjoy.vn", "admin123")}
-              className="rounded-xl border border-orange-200 bg-white px-3 py-2 text-left transition hover:border-orange-400"
-            >
-              <p className="text-xs font-bold text-gray-900">Quản trị (Admin)</p>
-              <p className="mt-0.5 text-[11px] text-gray-500">admin@pawjoy.vn</p>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

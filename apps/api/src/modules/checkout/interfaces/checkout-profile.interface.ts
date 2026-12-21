@@ -2,4 +2,5 @@
 export interface CheckoutProfile {
   fullName: string;
   phone: string | null;
+  email: string;
 }

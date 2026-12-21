@@ -26,32 +26,39 @@ interface LoginResult {
 interface AuthContextValue {
   user: AuthUser | null;
   hydrated: boolean;
-  login: (email: string, password: string) => LoginResult;
+  login: (email: string, password: string) => Promise<LoginResult>;
   setUser: (user: AuthUser) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const STORAGE_KEY = "pawjoy_auth_user";
 const AUTH_CHANGE_EVENT = "pawjoy-auth-change";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-const DEMO_ACCOUNTS: (AuthUser & { password: string })[] = [
-  {
-    id: "usr-customer-1",
-    fullName: "Huy Đông",
-    email: "user@pawjoy.vn",
-    phone: "012322423432",
-    role: "CUSTOMER",
-    password: "123456",
-  },
-  {
-    id: "usr-admin-1",
-    fullName: "Quản trị viên PawJoy",
-    email: "admin@pawjoy.vn",
-    phone: "0900000001",
-    role: "ADMIN",
-    password: "admin123",
-  },
-];
+function isAuthUser(value: unknown): value is AuthUser {
+  if (typeof value !== "object" || value === null) return false;
+  const user = value as Record<string, unknown>;
+  return (
+    typeof user.id === "string" &&
+    typeof user.fullName === "string" &&
+    typeof user.email === "string" &&
+    (user.role === "CUSTOMER" ||
+      user.role === "STAFF" ||
+      user.role === "ADMIN")
+  );
+}
+
+function responseMessage(value: unknown, fallback: string): string {
+  if (typeof value !== "object" || value === null || !("message" in value)) {
+    return fallback;
+  }
+  const message = value.message;
+  if (typeof message === "string") return message;
+  if (Array.isArray(message) && message.every((item) => typeof item === "string")) {
+    return message.join(", ");
+  }
+  return fallback;
+}
 
 function subscribeAuth(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -64,6 +71,9 @@ function subscribeAuth(callback: () => void) {
 
 function getRawSnapshot(): string | null {
   try {
+    if (!document.cookie.split("; ").some((cookie) => cookie.startsWith("has_session="))) {
+      return null;
+    }
     return window.localStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
@@ -109,30 +119,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const login = (email: string, password: string): LoginResult => {
-    const normalized = email.trim().toLowerCase();
-    const matched = DEMO_ACCOUNTS.find(
-      (acc) => acc.email.toLowerCase() === normalized && acc.password === password,
-    );
+  const login = async (email: string, password: string): Promise<LoginResult> => {
+    try {
+      const response = await fetch(`${API_URL}/auth/login`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        return {
+          ok: false,
+          message: responseMessage(data, "Email hoặc mật khẩu không đúng."),
+        };
+      }
 
-    if (!matched) {
-      return {
-        ok: false,
-        message: "Email hoặc mật khẩu không đúng. Vui lòng thử lại.",
-      };
+      const user =
+        typeof data === "object" && data !== null && "user" in data
+          ? data.user
+          : null;
+      if (!isAuthUser(user)) {
+        return { ok: false, message: "Không nhận được thông tin tài khoản." };
+      }
+
+      setUser(user);
+      return { ok: true, role: user.role };
+    } catch {
+      return { ok: false, message: "Không kết nối được máy chủ. Vui lòng thử lại." };
     }
-
-    const sessionUser: AuthUser = {
-      id: matched.id,
-      fullName: matched.fullName,
-      email: matched.email,
-      phone: matched.phone,
-      role: matched.role,
-    };
-
-    setUser(sessionUser);
-
-    return { ok: true, role: sessionUser.role };
   };
 
   const setUser = (sessionUser: AuthUser) => {
@@ -144,13 +159,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = () => {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-      window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
-    } catch {
-      // Ignore storage error
+  const logout = async () => {
+    const response = await fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!response.ok) {
+      const data: unknown = await response.json().catch(() => null);
+      throw new Error(responseMessage(data, "Không thể đăng xuất. Vui lòng thử lại."));
     }
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
   };
 
   return (

@@ -1,15 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import {
-  INITIAL_AGE_STAGES,
-  INITIAL_BRANDS,
-  INITIAL_CATEGORIES,
-  INITIAL_PET_TYPES,
-  INITIAL_USAGE_NEEDS,
-  type AttributeItem,
-  type CategoryItem,
-} from "@/data/mockData";
+import React, { useEffect, useMemo, useState } from "react";
+import { getCatalogMetadata } from "@/features/catalog/api";
+import type {
+  AttributeItem,
+  CategoryItem,
+} from "@/features/catalog/types";
 import { EditIcon, SearchIcon, TrashIcon } from "@/components/Icons";
 
 type CategoryTab = "categories" | "brands" | "petTypes" | "ageStages" | "usageNeeds";
@@ -25,18 +21,45 @@ const TABS: { id: CategoryTab; label: string; icon: string }[] = [
 export default function AdminCategoriesPage() {
   const [activeTab, setActiveTab] = useState<CategoryTab>("categories");
   const [search, setSearch] = useState("");
-  const [categories, setCategories] = useState<CategoryItem[]>(INITIAL_CATEGORIES);
-  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({
-    "cat-1": true,
-    "cat-2": true,
-    "cat-3": true,
-  });
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
 
   // Secondary tabs state
-  const [brands, setBrands] = useState<AttributeItem[]>(INITIAL_BRANDS);
-  const [petTypes, setPetTypes] = useState<AttributeItem[]>(INITIAL_PET_TYPES);
-  const [ageStages, setAgeStages] = useState<AttributeItem[]>(INITIAL_AGE_STAGES);
-  const [usageNeeds, setUsageNeeds] = useState<AttributeItem[]>(INITIAL_USAGE_NEEDS);
+  const [brands, setBrands] = useState<AttributeItem[]>([]);
+  const [petTypes, setPetTypes] = useState<AttributeItem[]>([]);
+  const [ageStages, setAgeStages] = useState<AttributeItem[]>([]);
+  const [usageNeeds, setUsageNeeds] = useState<AttributeItem[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getCatalogMetadata(controller.signal)
+      .then((metadata) => {
+        if (controller.signal.aborted) return;
+        setCategories(metadata.categories);
+        setBrands(metadata.brands);
+        setPetTypes(metadata.petTypes);
+        setAgeStages(metadata.ageStages);
+        setUsageNeeds(metadata.usageNeeds);
+        setExpandedParents(
+          Object.fromEntries(
+            metadata.categories
+              .filter((category) => category.parentId === null)
+              .map((category) => [category.id, true]),
+          ),
+        );
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Không thể tải dữ liệu danh mục.",
+          );
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
   // Right form panel state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -172,6 +195,11 @@ export default function AdminCategoriesPage() {
           Quản lý danh mục sản phẩm, thương hiệu và các tiêu chí khác
         </p>
       </div>
+      {loadError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
 
       {/* 5 Tabs (khớp ảnh Figma Admin Quản lý danh mục) */}
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-1">

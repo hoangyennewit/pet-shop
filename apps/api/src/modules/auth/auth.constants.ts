@@ -6,6 +6,8 @@ export enum VerificationTokenType {
 // Cookie phiên đăng nhập (web). Mobile nhận refresh token trong body.
 export const REFRESH_COOKIE_NAME = 'refresh_token';
 export const REFRESH_COOKIE_PATH = '/v1/auth'; // chỉ được gửi tới các endpoint /v1/auth/*
+export const ACCESS_COOKIE_NAME = 'access_token';
+export const ACCESS_COOKIE_PATH = '/v1';
 export const SESSION_FLAG_COOKIE_NAME = 'has_session'; // cờ không bí mật để proxy.ts của web biết
 export const MOBILE_CLIENT_HEADER = 'x-client-type'; // giá trị 'mobile'
 

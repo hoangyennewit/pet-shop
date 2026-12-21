@@ -11,6 +11,12 @@ import { SocialAccountsModule } from './modules/social-accounts/social-accounts.
 import { UserModule } from './modules/user/user.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
 import { OrderModule } from './modules/order/order.module.js';
+import { ProductModule } from './modules/product/product.module.js';
+import { PromotionModule } from './modules/promotion/promotion.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { CheckoutModule } from './modules/checkout/checkout.module.js';
+import { CartModule } from './modules/cart/cart.module.js';
+import { PaymentModule } from './modules/payment/payment.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -45,7 +51,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule, // đăng nhập mật khẩu + bảo vệ toàn bộ route (JwtAuthGuard, RolesGuard)
     SocialAccountsModule, // đăng nhập Google
     PricingModule,
-    OrderModule
+    OrderModule,
+    ProductModule,
+    PromotionModule,
+    CatalogModule,
+    CheckoutModule,
+    CartModule,
+    PaymentModule,
   ],
   controllers: [AppController],
   providers: [AppService],
