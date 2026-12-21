@@ -13,6 +13,7 @@ import type { Product } from "@/features/products/types";
 import { getProducts } from "@/features/products/api";
 import PawJoyChatbot from '@/components/PawJoyChatbot';
 import SupportChatWidget from '@/components/SupportChatWidget';
+import { SHIPPING_CARRIERS, SHIPPING_ZONES, ShippingCarrierId } from "@/lib/pricing";
 
 export default function HomePage() {
   const router = useRouter();
