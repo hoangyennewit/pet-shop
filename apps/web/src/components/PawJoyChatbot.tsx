@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { sendChatMessage, type ChatHistoryItem } from '@/features/chatbot/api';
 
 type Sender = 'bot' | 'user' | 'system';
 
@@ -140,25 +141,6 @@ function ImageIcon({ className = 'h-4 w-4' }: { className?: string }) {
   );
 }
 
-function getMockReply(question: string, hasImage: boolean): string {
-  const q = question.toLowerCase();
-
-  if (hasImage) {
-    return 'PawJoyAI đã nhận được hình ảnh bạn gửi. Hiện giao diện đang chạy bản demo frontend — khi kết nối AI backend, mình sẽ phân tích ảnh và gợi ý sản phẩm phù hợp cho Boss nhé.';
-  }
-  if (q.includes('súp') || q.includes('ciao') || q.includes('thưởng') || q.includes('mèo')) {
-    return 'Hiện PawJoy đang có khuyến mãi Súp thưởng Ciao Churu hộp 100 thanh (tặng thêm 20 thanh). Bạn có thể chọn lọc theo độ tuổi ở trang chủ để chọn vị phù hợp cho bé mèo nhé!';
-  }
-  if (q.includes('giảm') || q.includes('voucher') || q.includes('ship') || q.includes('freeship')) {
-    return 'Bạn vào Giỏ hàng (/cart) để chọn địa chỉ, đơn vị vận chuyển và áp dụng mã giảm giá (phần trăm, số tiền cố định hoặc miễn phí vận chuyển khi đạt ngưỡng đơn hàng).';
-  }
-  if (q.includes('tuổi') || q.includes('cún') || q.includes('chó') || q.includes('nhu cầu')) {
-    return 'Ở mục "Tìm nhanh đồ dùng phù hợp cho Boss" ngay trên trang chủ, bạn chỉ cần chọn 1. Loại thú cưng, 2. Độ tuổi và nhu cầu là hệ thống sẽ lọc đúng sản phẩm phù hợp ạ.';
-  }
-
-  return 'Cảm ơn bạn đã nhắn tin cho PawJoyAI! Bạn cần giúp đỡ gì ạ?';
-}
-
 export default function PawJoyChatbot() {
   const [isOpen, setIsOpen] = useState(false);
   const [hasUnread, setHasUnread] = useState(true);
@@ -172,7 +154,8 @@ export default function PawJoyChatbot() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messageSequenceRef = useRef(0);
+  const requestControllerRef = useRef<AbortController | null>(null);
   const createdUrlsRef = useRef<Set<string>>(new Set());
   const isOpenRef = useRef(isOpen);
 
@@ -201,7 +184,8 @@ export default function PawJoyChatbot() {
   useEffect(() => {
     const urls = createdUrlsRef.current;
     return () => {
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
+      requestControllerRef.current?.abort();
+      requestControllerRef.current = null;
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
@@ -215,6 +199,9 @@ export default function PawJoyChatbot() {
       window.dispatchEvent(new CustomEvent(WIDGET_EVENT, { detail: 'ai' }));
     }
   };
+
+  const nextMessageId = (sender: 'u' | 'b') =>
+    `ai-${sender}-${++messageSequenceRef.current}`;
 
   const handleSelectImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -248,15 +235,27 @@ export default function PawJoyChatbot() {
     setPendingImage(null);
   };
 
-  const handleSend = (rawText?: string) => {
-    if (isTyping) return;
+  const handleSend = async (rawText?: string) => {
+    if (isTyping || requestControllerRef.current) return;
     const trimmed = (rawText ?? input).trim();
     const attached = rawText === undefined ? pendingImage : null;
 
     if (!trimmed && !attached) return;
 
+    const history: ChatHistoryItem[] = messages
+      .filter(
+        (message): message is ChatMessage & { sender: 'bot' | 'user' } =>
+          message.sender === 'bot' || message.sender === 'user',
+      )
+      .filter((message) => message.text.trim().length > 0)
+      .map((message): ChatHistoryItem => ({
+        role: message.sender === 'user' ? 'user' : 'model',
+        text: message.text.slice(-2000),
+      }))
+      .slice(-20);
+
     const userMsg: ChatMessage = {
-      id: `ai-u-${Date.now()}`,
+      id: nextMessageId('u'),
       sender: 'user',
       text: trimmed,
       time: formatCurrentTime(),
@@ -272,27 +271,56 @@ export default function PawJoyChatbot() {
     setUploadError('');
     setIsTyping(true);
 
-    replyTimerRef.current = setTimeout(() => {
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
+
+    try {
+      const response = trimmed
+        ? await sendChatMessage(trimmed, history, controller.signal)
+        : null;
+      const imageNotice = attached && trimmed
+        ? '\n\nLưu ý: backend hiện chưa hỗ trợ phân tích ảnh đính kèm.'
+        : '';
       const botMsg: ChatMessage = {
-        id: `ai-b-${Date.now()}`,
+        id: nextMessageId('b'),
         sender: 'bot',
-        text: getMockReply(trimmed, Boolean(attached)),
+        text:
+          (response?.reply ??
+            'Hiện mình chưa thể phân tích ảnh đính kèm. Bạn mô tả bằng tin nhắn văn bản nhé.') +
+          imageNotice,
         time: formatCurrentTime(),
       };
       setMessages((prev) => [...prev, botMsg]);
-      setIsTyping(false);
-
-      if (!isOpenRef.current) {
-        setHasUnread(true);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const detail =
+          error instanceof Error
+            ? error.message
+            : 'Vui lòng thử lại sau ít phút.';
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: nextMessageId('b'),
+            sender: 'bot',
+            text: `Xin lỗi, hiện không thể kết nối với chatbot. ${detail}`,
+            time: formatCurrentTime(),
+          },
+        ]);
       }
-    }, 650);
+    } finally {
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+        setIsTyping(false);
+        if (!isOpenRef.current && !controller.signal.aborted) {
+          setHasUnread(true);
+        }
+      }
+    }
   };
 
   const handleResetChat = () => {
-    if (replyTimerRef.current) {
-      clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = null;
-    }
+    requestControllerRef.current?.abort();
+    requestControllerRef.current = null;
     createdUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     createdUrlsRef.current.clear();
 
@@ -491,6 +519,7 @@ export default function PawJoyChatbot() {
                 ref={inputRef}
                 type="text"
                 value={input}
+                maxLength={1000}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Nhập câu hỏi của bạn..."
                 className="flex-1 bg-transparent text-[14px] text-gray-800 placeholder:text-gray-400 focus:outline-none"

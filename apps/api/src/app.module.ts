@@ -18,6 +18,7 @@ import { CheckoutModule } from './modules/checkout/checkout.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { PaymentModule } from './modules/payment/payment.module.js';
 import { SearchModule } from './modules/search/search.module.js';
+import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -59,7 +60,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CheckoutModule,
     CartModule,
     PaymentModule,
-    SearchModule
+    SearchModule,
+    ChatbotModule
   ],
   controllers: [AppController],
   providers: [AppService],

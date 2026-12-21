@@ -239,6 +239,7 @@ export default function SupportChatWidget() {
     if (!trimmed && !attached) return;
 
     const userMsg: SupportMessage = {
+      // eslint-disable-next-line react-hooks/purity
       id: `cs-u-${Date.now()}`,
       sender: 'user',
       text: trimmed,
