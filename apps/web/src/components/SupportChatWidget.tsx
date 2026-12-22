@@ -1,38 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
-
-type SupportSender = 'agent' | 'user' | 'system';
-
-interface SupportMessage {
-  id: string;
-  sender: SupportSender;
-  text: string;
-  time?: string;
-  imageUrl?: string;
-  imageName?: string;
-}
+import { useAuth } from '@/context/AuthContext';
+import { customerSupportApi } from '@/features/support/api';
+import { compressImage, formatMessageTime } from '@/features/support/image';
+import { useThread } from '@/features/support/use-thread';
 
 interface PendingImage {
-  url: string;
+  data: string;
   name: string;
 }
 
 const WIDGET_EVENT = 'pawjoy-widget-open';
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
-
-const INITIAL_MESSAGES: SupportMessage[] = [
-  {
-    id: 'cs-sys-init',
-    sender: 'system',
-    text: 'Đã kết nối với Minh Anh (CSKH PawJoy)',
-  },
-  {
-    id: 'cs-welcome',
-    sender: 'agent',
-    text: 'Chào bạn! Mình là Minh Anh từ bộ phận CSKH PawJoy. Bạn cần mình hỗ trợ vấn đề gì hôm nay?',
-  },
-];
 
 const QUICK_REPLIES = [
   'Kiểm tra tình trạng đơn giúp mình',
@@ -40,13 +20,6 @@ const QUICK_REPLIES = [
   'Mình muốn đổi địa chỉ giao hàng',
   'Tư vấn phí ship & giao hàng',
 ];
-
-function formatCurrentTime(): string {
-  return new Date().toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function HeadsetIcon({ className = 'h-5 w-5' }: { className?: string }) {
   return (
@@ -123,45 +96,25 @@ function ImageIcon({ className = 'h-4 w-4' }: { className?: string }) {
   );
 }
 
-function getMockSupportReply(question: string, hasImage: boolean): string {
-  const q = question.toLowerCase();
-
-  if (hasImage) {
-    return 'Minh Anh đã nhận được hình ảnh bạn gửi. Mình đang kiểm tra và sẽ phản hồi hướng xử lý cho bạn ngay trong ít phút nhé.';
-  }
-  if (q.includes('đổi trả') || q.includes('lỗi') || q.includes('hoàn tiền') || q.includes('hỏng')) {
-    return 'Dạ mình xin lỗi vì trải nghiệm chưa tốt. Bạn gửi giúp mình ảnh sản phẩm hoặc tem vận đơn qua nút đính kèm ảnh bên dưới để CSKH ưu tiên hỗ trợ đổi trả nhé.';
-  }
-  if (q.includes('địa chỉ') || q.includes('sửa đơn') || q.includes('hủy')) {
-    return 'Nếu đơn hàng chưa bàn giao cho đơn vị vận chuyển, mình hỗ trợ cập nhật được ngay. Bạn nhắn giúp mình mã đơn kèm địa chỉ/SĐT mới nhé.';
-  }
-  if (q.includes('đơn') || q.includes('ship') || q.includes('giao')) {
-    return 'Bạn gửi giúp mình mã đơn hàng (ví dụ: PJ-1024) hoặc số điện thoại đặt hàng để mình kiểm tra tình trạng giao hàng nhanh nhất ạ.';
-  }
-
-  return 'Minh Anh đã nhận được tin nhắn của bạn. Bạn cần giúp đỡ gì ạ?';
-}
-
 export default function SupportChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
-  const [hasUnread, setHasUnread] = useState(false);
+  const { user } = useAuth();
+  const { messages, unread, error, append } = useThread(
+    user?.id ?? null,
+    customerSupportApi.thread,
+    isOpen ? 3000 : 15000,
+  );
+  const hasUnread = unread > 0;
+  const lastStaffId = messages.findLast((message) => message.fromStaff)?.id;
 
-  const [messages, setMessages] = useState<SupportMessage[]>(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
-  const [isTyping, setIsTyping] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const createdUrlsRef = useRef<Set<string>>(new Set());
-  const isOpenRef = useRef(isOpen);
-
-  useEffect(() => {
-    isOpenRef.current = isOpen;
-  }, [isOpen]);
 
   // Tự đóng khung CSKH khi người dùng mở PawJoyAI
   useEffect(() => {
@@ -178,114 +131,58 @@ export default function SupportChatWidget() {
   useEffect(() => {
     if (!isOpen) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    inputRef.current?.focus();
-  }, [messages, isTyping, isOpen]);
+  }, [messages, isOpen]);
 
   useEffect(() => {
-    const urls = createdUrlsRef.current;
-    return () => {
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
-    };
-  }, []);
+    if (isOpen) inputRef.current?.focus();
+  }, [isOpen]);
+
+  // Đang mở khung chat thì đánh dấu đã đọc tin mới nhất của nhân viên
+  useEffect(() => {
+    if (!isOpen || !lastStaffId) return;
+    customerSupportApi.markRead(lastStaffId).catch(() => {});
+  }, [isOpen, lastStaffId]);
 
   const handleToggle = () => {
     const next = !isOpen;
     setIsOpen(next);
     if (next) {
-      setHasUnread(false);
       window.dispatchEvent(new CustomEvent(WIDGET_EVENT, { detail: 'support' }));
     }
   };
 
-  const handleSelectImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Chỉ hỗ trợ gửi tệp hình ảnh (PNG, JPG, WebP...).');
-      return;
+    try {
+      setPendingImage({ data: await compressImage(file), name: file.name });
+      setUploadError('');
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Không đọc được ảnh.');
     }
-    if (file.size > MAX_IMAGE_SIZE) {
-      setUploadError('Dung lượng ảnh tối đa là 5MB.');
-      return;
-    }
-
-    setUploadError('');
-    if (pendingImage) {
-      URL.revokeObjectURL(pendingImage.url);
-      createdUrlsRef.current.delete(pendingImage.url);
-    }
-
-    const url = URL.createObjectURL(file);
-    createdUrlsRef.current.add(url);
-    setPendingImage({ url, name: file.name });
   };
 
-  const handleRemovePendingImage = () => {
-    if (!pendingImage) return;
-    URL.revokeObjectURL(pendingImage.url);
-    createdUrlsRef.current.delete(pendingImage.url);
-    setPendingImage(null);
-  };
+  const handleSend = async (quickReply?: string) => {
+    if (isSending) return;
+    const body = (quickReply ?? input).trim();
+    const image = quickReply === undefined ? pendingImage?.data : undefined;
+    if (!body && !image) return;
 
-  const handleSend = (rawText?: string) => {
-    if (isTyping) return;
-    const trimmed = (rawText ?? input).trim();
-    const attached = rawText === undefined ? pendingImage : null;
-
-    if (!trimmed && !attached) return;
-
-    const userMsg: SupportMessage = {
-      // eslint-disable-next-line react-hooks/purity
-      id: `cs-u-${Date.now()}`,
-      sender: 'user',
-      text: trimmed,
-      time: formatCurrentTime(),
-      imageUrl: attached?.url,
-      imageName: attached?.name,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    if (rawText === undefined) {
-      setInput('');
-      setPendingImage(null);
-    }
+    setIsSending(true);
     setUploadError('');
-    setIsTyping(true);
-
-    replyTimerRef.current = setTimeout(() => {
-      const agentMsg: SupportMessage = {
-        id: `cs-a-${Date.now()}`,
-        sender: 'agent',
-        text: getMockSupportReply(trimmed, Boolean(attached)),
-        time: formatCurrentTime(),
-      };
-      setMessages((prev) => [...prev, agentMsg]);
-      setIsTyping(false);
-
-      if (!isOpenRef.current) {
-        setHasUnread(true);
+    try {
+      append(await customerSupportApi.send({ body, image }));
+      if (quickReply === undefined) {
+        setInput('');
+        setPendingImage(null);
       }
-    }, 850);
-  };
-
-  const handleResetChat = () => {
-    if (replyTimerRef.current) {
-      clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = null;
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Không gửi được tin nhắn.');
+    } finally {
+      setIsSending(false);
     }
-    createdUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-    createdUrlsRef.current.clear();
-
-    setMessages(INITIAL_MESSAGES);
-    setInput('');
-    setUploadError('');
-    setPendingImage(null);
-    setIsTyping(false);
-    setHasUnread(false);
   };
 
   return (
@@ -314,15 +211,6 @@ export default function SupportChatWidget() {
             </div>
 
             <div className="flex items-center gap-1">
-              {messages.length > 2 && (
-                <button
-                  type="button"
-                  onClick={handleResetChat}
-                  className="rounded-lg px-2 py-1 text-xs font-medium text-white/90 transition hover:bg-white/20 hover:text-white"
-                >
-                  Làm mới
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
@@ -336,94 +224,100 @@ export default function SupportChatWidget() {
 
           {/* Vùng tin nhắn */}
           <div className="flex-1 space-y-3.5 overflow-y-auto bg-white p-4">
-            {messages.map((msg) => {
-              if (msg.sender === 'system') {
-                return (
-                  <div key={msg.id} className="flex justify-center">
-                    <span className="rounded-full bg-gray-100 px-3 py-1 text-[11px] font-medium text-gray-500">
-                      {msg.text}
-                    </span>
+            {!user ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+                <p className="text-sm text-gray-600">
+                  Đăng nhập để nhắn tin với nhân viên tư vấn PawJoy.
+                </p>
+                <Link
+                  href="/login"
+                  className="rounded-full bg-[#0284C7] px-5 py-2 text-sm font-semibold text-white hover:bg-[#0369A1]"
+                >
+                  Đăng nhập
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-100 bg-sky-50 text-[#0284C7]">
+                    <HeadsetIcon className="h-4 w-4" />
                   </div>
-                );
-              }
+                  <div className="max-w-[78%] rounded-2xl rounded-tl-md border border-gray-200 bg-white px-4 py-2.5 text-[14px] leading-relaxed text-gray-800 shadow-sm">
+                    Chào bạn! Bạn cần PawJoy tư vấn gì? Nhân viên sẽ trả lời ngay khi có thể.
+                  </div>
+                </div>
 
-              if (msg.sender === 'agent') {
-                return (
-                  <div key={msg.id} className="flex items-start gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-100 bg-sky-50 text-[#0284C7]">
-                      <HeadsetIcon className="h-4 w-4" />
-                    </div>
-                    <div className="max-w-[78%] rounded-2xl rounded-tl-md border border-gray-200 bg-white px-4 py-2.5 text-[14px] leading-relaxed text-gray-800 shadow-sm">
-                      <p className="mb-1 text-[11px] font-semibold text-[#0284C7]">
-                        Minh Anh • CSKH
-                      </p>
-                      <p>{msg.text}</p>
-                      {msg.time && (
-                        <p className="mt-1.5 text-[10.5px] text-gray-400">
-                          {msg.time}
+                {messages.map((msg) =>
+                  msg.fromStaff ? (
+                    <div key={msg.id} className="flex items-start gap-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-100 bg-sky-50 text-[#0284C7]">
+                        <HeadsetIcon className="h-4 w-4" />
+                      </div>
+                      <div className="max-w-[78%] rounded-2xl rounded-tl-md border border-gray-200 bg-white px-4 py-2.5 text-[14px] leading-relaxed text-gray-800 shadow-sm">
+                        <p className="mb-1 text-[11px] font-semibold text-[#0284C7]">
+                          {msg.senderName ?? 'Nhân viên'} • CSKH
                         </p>
-                      )}
+                        {msg.image && (
+                          <img
+                            src={msg.image}
+                            alt="Ảnh nhân viên gửi"
+                            className="mb-2 max-h-44 w-full rounded-xl object-cover"
+                          />
+                        )}
+                        {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
+                        <p className="mt-1.5 text-[10.5px] text-gray-400">
+                          {formatMessageTime(msg.createdAt)}
+                        </p>
+                      </div>
                     </div>
+                  ) : (
+                    <div key={msg.id} className="flex justify-end">
+                      <div className="max-w-[78%] rounded-2xl rounded-tr-md bg-[#0284C7] px-3.5 py-2.5 text-[14px] leading-relaxed text-white shadow-sm">
+                        {msg.image && (
+                          <img
+                            src={msg.image}
+                            alt="Ảnh đính kèm"
+                            className="mb-2 max-h-44 w-full rounded-xl object-cover"
+                          />
+                        )}
+                        {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
+                        <p className="mt-1 text-right text-[10px] text-white/80">
+                          {formatMessageTime(msg.createdAt)}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                )}
+
+                {messages.length === 0 && (
+                  <div className="flex flex-wrap gap-2 pl-10">
+                    {QUICK_REPLIES.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handleSend(item)}
+                        className="rounded-full border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-xs font-medium text-[#0284C7] transition hover:border-sky-400 hover:bg-sky-100"
+                      >
+                        {item}
+                      </button>
+                    ))}
                   </div>
-                );
-              }
+                )}
 
-              return (
-                <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[78%] rounded-2xl rounded-tr-md bg-[#0284C7] px-3.5 py-2.5 text-[14px] leading-relaxed text-white shadow-sm">
-                    {msg.imageUrl && (
-                      <img
-                        src={msg.imageUrl}
-                        alt={msg.imageName || 'Ảnh đính kèm'}
-                        className="mb-2 max-h-44 w-full rounded-xl object-cover"
-                      />
-                    )}
-                    {msg.text && <p>{msg.text}</p>}
-                    {msg.time && (
-                      <p className="mt-1 text-right text-[10px] text-white/80">
-                        {msg.time}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {messages.length === 2 && !isTyping && (
-              <div className="flex flex-wrap gap-2 pl-10">
-                {QUICK_REPLIES.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => handleSend(item)}
-                    className="rounded-full border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-xs font-medium text-[#0284C7] transition hover:border-sky-400 hover:bg-sky-100"
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {isTyping && (
-              <div className="flex items-start gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-100 bg-sky-50 text-[#0284C7]">
-                  <HeadsetIcon className="h-4 w-4" />
-                </div>
-                <div className="rounded-2xl rounded-tl-md border border-gray-200 bg-white px-3.5 py-2.5 text-xs text-gray-500">
-                  Minh Anh đang nhập...
-                </div>
-              </div>
+                {error && <p className="text-center text-xs text-red-500">{error}</p>}
+              </>
             )}
 
             <div ref={messagesEndRef} />
           </div>
 
           {/* Ô nhập tin nhắn + đính kèm ảnh */}
+          {user && (
           <footer className="border-t border-gray-100 bg-white px-4 pb-2.5 pt-2.5">
             {pendingImage && (
               <div className="mb-2 flex items-center gap-2 rounded-xl border border-sky-100 bg-sky-50/60 p-1.5">
                 <img
-                  src={pendingImage.url}
+                  src={pendingImage.data}
                   alt={pendingImage.name}
                   className="h-10 w-10 rounded-lg object-cover"
                 />
@@ -432,7 +326,7 @@ export default function SupportChatWidget() {
                 </span>
                 <button
                   type="button"
-                  onClick={handleRemovePendingImage}
+                  onClick={() => setPendingImage(null)}
                   aria-label="Xóa ảnh đính kèm"
                   className="rounded-full p-1 text-gray-500 hover:bg-white hover:text-red-500"
                 >
@@ -473,6 +367,7 @@ export default function SupportChatWidget() {
               <input
                 ref={inputRef}
                 type="text"
+                maxLength={1000}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Nhắn với nhân viên CSKH..."
@@ -480,7 +375,7 @@ export default function SupportChatWidget() {
               />
               <button
                 type="submit"
-                disabled={(!input.trim() && !pendingImage) || isTyping}
+                disabled={(!input.trim() && !pendingImage) || isSending}
                 aria-label="Gửi tin nhắn cho CSKH"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0284C7] text-white transition hover:bg-[#0369A1] disabled:cursor-not-allowed disabled:bg-sky-100 disabled:text-sky-300"
               >
@@ -491,6 +386,7 @@ export default function SupportChatWidget() {
               Hỗ trợ khách hàng PawJoy
             </p>
           </footer>
+          )}
         </section>
       )}
 

@@ -19,6 +19,7 @@ import { CartModule } from './modules/cart/cart.module.js';
 import { PaymentModule } from './modules/payment/payment.module.js';
 import { SearchModule } from './modules/search/search.module.js';
 import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
+import { SupportModule } from './modules/support/support.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -61,7 +62,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CartModule,
     PaymentModule,
     SearchModule,
-    ChatbotModule
+    ChatbotModule,
+    SupportModule, // khách nhắn tin với nhân viên tư vấn
   ],
   controllers: [AppController],
   providers: [AppService],

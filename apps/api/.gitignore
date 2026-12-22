@@ -31,3 +31,4 @@ Thumbs.db
 pgdata
 *.sql
 !schema.sql
+!database/migrations/*.sql

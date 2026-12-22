@@ -9,7 +9,8 @@ export function CustomerLayout({ children }: { children: ReactNode }) {
   const isStandaloneRoute =
     pathname === '/login' ||
     pathname.startsWith('/auth') ||
-    pathname.startsWith('/admin');
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/staff');
 
   if (isStandaloneRoute) {
     return <>{children}</>;
