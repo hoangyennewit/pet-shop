@@ -96,7 +96,9 @@ function LoginForm() {
       setGoogleError(result.message ?? "Đăng nhập thất bại. Vui lòng thử lại.");
       return;
     }
-    router.replace(result.role === "ADMIN" ? "/admin/products" : "/");
+    router.replace(
+      result.role === "ADMIN" ? "/admin/products" : result.role === "STAFF" ? "/staff" : "/",
+    );
   };
 
   const loginWithGoogle = async (idToken?: string) => {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PROTECTED = ["/account", "/checkout", "/admin"];
+const PROTECTED = ["/account", "/checkout", "/admin", "/staff"];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -26,5 +26,5 @@ export function proxy(request: NextRequest) {
 
 // Chỉ chạy cho các đường dẫn này, không chạy cho ảnh, CSS, trang chủ...
 export const config = {
-  matcher: ["/account/:path*", "/checkout/:path*", "/admin/:path*", "/login", "/register"],
+  matcher: ["/account/:path*", "/checkout/:path*", "/admin/:path*", "/staff/:path*", "/login", "/register"],
 };
