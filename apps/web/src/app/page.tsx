@@ -362,13 +362,8 @@ export default function HomePage() {
       </main>
 
       <Footer />
-      return (
-  <main>
-    {/* Nội dung trang chủ giữ nguyên */}
-    <SupportChatWidget />
-    <PawJoyChatbot />
-  </main>
-);
+      <SupportChatWidget />
+      <PawJoyChatbot />
     </div>
   );
 }
