@@ -28,7 +28,7 @@ export interface NewMessage {
 
 export type ReaderSide = 'customer' | 'staff';
 
-const MESSAGE_COLUMNS = `m.id::int AS id, m.from_staff AS "fromStaff", u.full_name AS "senderName",
+const MESSAGE_COLUMNS = `m.id::int AS id, m.from_staff AS "fromStaff", u."fullName" AS "senderName",
   m.body, m.image_data AS image, m.created_at AS "createdAt"`;
 
 @Injectable()
@@ -114,7 +114,7 @@ export class SupportRepository {
   listConversations(): Promise<SupportConversationRow[]> {
     return this.db.query<SupportConversationRow[]>(
       `SELECT c.id,
-              u.full_name AS "customerName",
+              u."fullName" AS "customerName",
               u.email AS "customerEmail",
               c.last_message_at AS "lastMessageAt",
               COALESCE((

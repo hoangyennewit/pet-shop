@@ -30,6 +30,7 @@ const NAV: {
     icon: "📁",
     href: "/admin/categories",
   },
+  { href: "/staff", label: "Nhắn tin tư vấn", icon: "💬" },
   {
     label: "Quản lý kho",
     icon: "🏬",
