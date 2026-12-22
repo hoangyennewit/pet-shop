@@ -67,6 +67,7 @@ export const createOrderSchema = z.object({
   recipient: recipientSchema,
   paymentMethod: z.enum(PAYMENT_METHODS),
   note: z.string().trim().max(500).optional(),
+  voucherCode: z.string().trim().toUpperCase().max(50).optional(),
 });
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 

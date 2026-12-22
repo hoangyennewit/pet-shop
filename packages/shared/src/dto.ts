@@ -1,4 +1,4 @@
-import type { OrderStatus, PaymentMethod, ProductType, Role, Species } from "./enums.js";
+import type { OrderStatus, PaymentMethod, PaymentStatus, ProductType, Role, Species } from "./enums.js";
 
 export interface Paginated<T> {
   items: T[];
@@ -109,6 +109,9 @@ export interface OrderDto {
   code: string;
   status: OrderStatus;
   paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  discount: number;
+  voucherCode: string | null;
   note: string | null;
   items: OrderItemDto[];
   subtotal: number;

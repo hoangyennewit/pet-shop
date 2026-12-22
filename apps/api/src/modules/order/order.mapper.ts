@@ -12,6 +12,9 @@ export function toOrderDto(o: Order, withCustomer = false): OrderDto {
     code: o.code,
     status: o.status,
     paymentMethod: o.paymentMethod,
+    paymentStatus: o.paymentStatus,
+    discount: o.discount,
+    voucherCode: o.voucherCode,
     note: o.note,
     items: items.map((i) => ({
       id: i.id,

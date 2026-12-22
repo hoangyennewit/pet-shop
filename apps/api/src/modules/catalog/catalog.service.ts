@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { PRODUCT_TYPES, SPECIES, pageQuerySchema, type CategoryDto, type Paginated, type ProductDto } from '@pet-shop/shared';
+import { PRODUCT_TYPES, SPECIES, pageQuerySchema, type CategoryDto, type Paginated, type ProductDto, type ProductSuggestionDto } from '@pet-shop/shared';
 import { z } from 'zod';
 import { notFound } from '../../common/errors.js';
 import { escapeLike, paginated } from '../../common/utils/pagination.js';
@@ -39,7 +39,7 @@ export class CatalogService {
     if (q.species) qb.andWhere('p.species = :species', { species: q.species });
     if (q.type) qb.andWhere('p.type = :type', { type: q.type });
     if (q.category) qb.andWhere('c.slug = :category', { category: q.category });
-    if (q.q) qb.andWhere('(p.name ILIKE :q OR p.brand ILIKE :q)', { q: `%${escapeLike(q.q)}%` });
+    if (q.q) qb.andWhere('(unaccent(p.name) ILIKE unaccent(:q) OR unaccent(p.brand) ILIKE unaccent(:q))', { q: `%${escapeLike(q.q)}%` });
 
     const total = await qb.clone().getCount();
 
@@ -53,6 +53,16 @@ export class CatalogService {
     const rows = await qb.getRawMany<{ id: string }>();
     const items = await this.loadByIds(rows.map((r) => r.id));
     return paginated(items, total, q.page, q.pageSize);
+  }
+
+  /** Gợi ý khi gõ: tìm không dấu, tên bắt đầu bằng từ khóa đứng trước. */
+  suggest(q: string): Promise<ProductSuggestionDto[]> {
+    return this.products.query(
+      `SELECT "slug", "name" FROM "products"
+        WHERE "active" AND (unaccent("name") ILIKE unaccent($1) OR unaccent("brand") ILIKE unaccent($1))
+        ORDER BY (unaccent("name") ILIKE unaccent($2)) DESC, "name" LIMIT 8`,
+      [`%${escapeLike(q)}%`, `${escapeLike(q)}%`],
+    );
   }
 
   async getBySlug(slug: string): Promise<ProductDto> {

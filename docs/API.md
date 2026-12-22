@@ -95,3 +95,19 @@ Không đổi hợp đồng ở trên; chỉ làm rõ các điểm sau:
 - Admin cũng nhận thông báo (đơn mới, khách hủy đơn). `POST /admin/orders/:id/location` không tạo thông báo/email cho khách; chỉ đổi trạng thái mới có.
 - Mã đơn tính theo ngày giờ Việt Nam. Chi tiết đơn `destination` chỉ có khi khách gửi `recipient.lat/lng`.
 - Giới hạn body JSON 32 KB; `/auth/*` mặc định 20 request/phút/IP, các route khác 120/phút/IP.
+
+## Chức năng gộp từ nhánh của nhóm
+
+| Method | Đường dẫn | Quyền |
+|---|---|---|
+| POST | `/auth/google` | công khai |
+| POST, PATCH, DELETE | `/admin/categories`, `.../:id` | admin |
+| GET | `/search/suggest?q=` | công khai |
+| GET | `/promotions/active` | công khai (đặt đơn gửi `voucherCode`) |
+| GET | `/orders/:id/payment` | chủ đơn |
+| POST | `/orders/:id/payment/zalopay`, `.../zalopay/sync` | chủ đơn |
+| POST | `/payments/webhook/bank` | header `x-webhook-secret` |
+| POST | `/payments/zalopay/callback` | chữ ký MAC |
+| POST | `/chatbot/message` | công khai |
+| GET/POST | `/support/messages`, POST `/support/read` | đăng nhập |
+| GET/POST | `/support/staff/conversations`, `.../:id/messages`, `.../:id/read` | staff, admin |

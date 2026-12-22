@@ -16,6 +16,11 @@ export class CatalogController {
     return this.service.listCategories();
   }
 
+  @Get('search/suggest')
+  suggest(@Query('q', zod(z.string().trim().min(1).max(100))) q: string) {
+    return this.service.suggest(q);
+  }
+
   @Get('products')
   list(@Query(zod(productQuerySchema)) q: ProductQuery) {
     return this.service.list(q);

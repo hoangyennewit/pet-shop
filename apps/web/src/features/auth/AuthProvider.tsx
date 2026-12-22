@@ -12,6 +12,7 @@ type AuthContextValue = {
   status: Status;
   login: (input: LoginInput) => Promise<UserDto>;
   verifyOtp: (input: VerifyOtpInput) => Promise<UserDto>;
+  loginGoogle: (idToken: string) => Promise<UserDto>;
   logout: () => Promise<void>;
   setUser: (u: UserDto) => void;
 };
@@ -43,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ...state,
       login: async (input) => accept(await authApi.login(input)),
       verifyOtp: async (input) => accept(await authApi.verifyOtp(input)),
+      loginGoogle: async (idToken) => accept(await authApi.google(idToken)),
       logout: async () => {
         try {
           await authApi.logout();

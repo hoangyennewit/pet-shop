@@ -17,6 +17,12 @@ import { formatDateTime, formatVND } from "@/lib/format";
 import { useAsync, usePolling } from "@/lib/use-async";
 import { LocationForm } from "./LocationForm";
 
+const PAYMENT_STATUS_LABEL: Record<OrderDto["paymentStatus"], string> = {
+  unpaid: "Chưa thanh toán",
+  paid: "Đã thanh toán",
+  refund_pending: "Cần hoàn tiền",
+};
+
 const ACTION_LABEL: Partial<Record<OrderStatus, string>> = {
   processing: "Xác nhận đơn",
   shipping: "Bắt đầu giao hàng",
@@ -65,7 +71,7 @@ export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () 
         <h2 className="text-lg font-bold">Chi tiết đơn hàng {order.code}</h2>
         <StatusBadge status={order.status} pill />
       </div>
-      <p className="-mt-3 text-xs text-neutral-500">Đặt lúc {formatDateTime(order.createdAt)} · {PAYMENT_LABEL[order.paymentMethod]}</p>
+      <p className="-mt-3 text-xs text-neutral-500">Đặt lúc {formatDateTime(order.createdAt)} · {PAYMENT_LABEL[order.paymentMethod]} · {PAYMENT_STATUS_LABEL[order.paymentStatus]}</p>
       {actionError && !target && <Alert>{actionError}</Alert>}
 
       <div className="grid gap-4 rounded-xl border border-neutral-200 p-4 text-sm sm:grid-cols-2">
@@ -106,6 +112,9 @@ export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () 
         <dl className="space-y-1 border-t px-3 py-3 text-sm">
           <div className="flex justify-between"><dt>Tạm tính</dt><dd>{formatVND(order.subtotal)}</dd></div>
           <div className="flex justify-between"><dt>Phí giao hàng</dt><dd>{formatVND(order.shippingFee)}</dd></div>
+          {order.discount > 0 && (
+            <div className="flex justify-between"><dt>Giảm giá ({order.voucherCode})</dt><dd>−{formatVND(order.discount)}</dd></div>
+          )}
           <div className="flex justify-between text-base font-bold"><dt>Tổng tiền</dt><dd className="text-brand">{formatVND(order.total)}</dd></div>
         </dl>
       </div>

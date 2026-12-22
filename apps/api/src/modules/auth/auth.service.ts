@@ -20,6 +20,7 @@ import { RefreshToken, User } from '../../database/entities.js';
 import { toUserDto } from '../user/user.mapper.js';
 import { afterFailedLogin, isLocked, lockRetryAfterSeconds } from './lockout.policy.js';
 import { OtpService } from './otp.service.js';
+import { GoogleVerifier } from './google.verifier.js';
 import { OTP_RESEND_COOLDOWN_SECONDS, OTP_TTL_MS } from './otp.policy.js';
 import { MailService } from '../mail/mail.service.js';
 
@@ -39,6 +40,7 @@ export class AuthService {
     @InjectRepository(RefreshToken) private readonly tokens: Repository<RefreshToken>,
     @Inject(OtpService) private readonly otp: OtpService,
     @Inject(MailService) private readonly mail: MailService,
+    @Inject(GoogleVerifier) private readonly google: GoogleVerifier,
   ) {}
 
   async register(input: RegisterInput): Promise<RegisterResponse> {
@@ -150,6 +152,32 @@ export class AuthService {
     }
     if (!user.active) throw forbidden('ACCOUNT_DISABLED', 'Tài khoản đã bị khóa');
     if (!user.emailVerified) throw forbidden('EMAIL_NOT_VERIFIED', 'Email chưa được xác thực, vui lòng nhập mã OTP');
+    return this.issueSession(user);
+  }
+
+  /** Đăng nhập Google: dùng liên kết cũ, hoặc nối vào tài khoản trùng email, hoặc tạo mới. */
+  async googleLogin(idToken: string): Promise<Session> {
+    const profile = await this.google.verify(idToken);
+    let user =
+      (await this.users.findOne({ where: { googleSub: profile.sub } })) ??
+      (await this.users.findOne({ where: { email: profile.email } }));
+    if (user && !user.active) throw forbidden('ACCOUNT_DISABLED', 'Tài khoản đã bị khóa');
+    // Mật khẩu ngẫu nhiên không ai biết; muốn đăng nhập bằng mật khẩu thì dùng "Quên mật khẩu".
+    const unusable = () => hashPassword(randomToken(32));
+    if (!user) {
+      user = await this.users.save(
+        this.users.create({ email: profile.email, fullName: profile.fullName, phone: null, passwordHash: await unusable(), role: 'customer', emailVerified: true, googleSub: profile.sub }),
+      );
+    } else if (user.googleSub !== profile.sub) {
+      if (!user.emailVerified) {
+        // Chống chiếm tài khoản đăng ký trước bằng email người khác: bỏ mật khẩu và phiên cũ.
+        user.passwordHash = await unusable();
+        user.emailVerified = true;
+        await this.revokeAllForUser(user.id);
+      }
+      user.googleSub = profile.sub;
+      user = await this.users.save(user);
+    }
     return this.issueSession(user);
   }
 

@@ -11,13 +11,14 @@ import {
   type OrderStatus,
   type OrderSummaryDto,
   type Paginated,
+  type PaymentMethod,
   type UpdateOrderLocationInput,
   type UpdateOrderStatusInput,
 } from '@pet-shop/shared';
 import { z } from 'zod';
 import { badRequest, conflict, notFound } from '../../common/errors.js';
 import { escapeLike, paginated } from '../../common/utils/pagination.js';
-import { Order, OrderEvent, OrderItem, Product, ProductVariant, User } from '../../database/entities.js';
+import { Order, OrderEvent, OrderItem, Product, ProductVariant, Promotion, User } from '../../database/entities.js';
 import { MailService } from '../mail/mail.service.js';
 import { NotificationService } from '../notification/notification.service.js';
 import { formatOrderCode, mergeLines, planTransition, statusNotification, vnDay } from './order.logic.js';
@@ -91,7 +92,9 @@ export class OrderService {
         const p = productById.get(v.productId)!;
         return { v, p, quantity: lines.get(id)!, position };
       });
-      const totals = calcOrderTotals(priced.map((l) => ({ unitPrice: l.v.price, quantity: l.quantity })));
+      const priceLines = priced.map((l) => ({ unitPrice: l.v.price, quantity: l.quantity }));
+      const promotion = input.voucherCode ? await this.useVoucher(m, input.voucherCode, calcOrderTotals(priceLines).subtotal) : undefined;
+      const totals = calcOrderTotals(priceLines, promotion);
       const code = await this.nextCode(m);
       const r = input.recipient;
       const hasDest = r.lat !== undefined && r.lng !== undefined;
@@ -104,6 +107,7 @@ export class OrderService {
           paymentMethod: input.paymentMethod,
           note: input.note || null,
           ...totals,
+          voucherCode: promotion?.code ?? null,
           recipientName: r.name,
           recipientPhone: r.phone,
           recipientAddress: r.address,
@@ -163,6 +167,32 @@ export class OrderService {
     });
     this.sendMail(notice);
     return this.getOwn(userId, id);
+  }
+
+  // ---------- Thanh toán ----------
+
+  /**
+   * Ghi nhận đã nhận tiền (webhook ngân hàng, ZaloPay). Gọi lặp với cùng mã giao dịch là vô hại.
+   */
+  async confirmPayment(code: string, method: PaymentMethod, amount: number, ref: string): Promise<void> {
+    let notice: Notice | undefined;
+    await this.ds.transaction(async (m) => {
+      const order = await m.createQueryBuilder(Order, 'o').setLock('pessimistic_write').where('o.code = :code', { code }).getOne();
+      if (!order || order.paymentMethod !== method) throw notFound('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng cho giao dịch này');
+      if (order.paymentStatus !== 'unpaid') {
+        if (order.paymentRef === ref) return;
+        throw conflict('PAYMENT_ALREADY_RECORDED', 'Đơn đã ghi nhận giao dịch khác, cần đối soát');
+      }
+      if (order.total !== amount) throw badRequest('AMOUNT_MISMATCH', 'Số tiền không khớp với đơn hàng');
+      // Tiền đến sau khi đơn đã hủy: ghi nhận để hoàn lại.
+      const paymentStatus = order.status === 'cancelled' ? 'refund_pending' : 'paid';
+      await m.update(Order, { id: order.id }, { paymentStatus, paymentRef: ref, paidAt: new Date() });
+      if (order.status === 'pending') {
+        order.paymentStatus = paymentStatus;
+        notice = await this.applyTransition(m, order, 'processing', { note: 'Đã nhận thanh toán' }, false);
+      }
+    });
+    this.sendMail(notice);
   }
 
   // ---------- Admin ----------
@@ -266,7 +296,14 @@ export class OrderService {
         }
       }
     }
+    if (plan.restoreStock && order.voucherCode) {
+      await m.query(`UPDATE "promotions" SET "usedCount" = GREATEST("usedCount" - 1, 0) WHERE "code" = $1`, [order.voucherCode]);
+    }
+    // Hủy đơn đã trả tiền thì chờ hoàn; giao xong đơn COD thì coi như đã thu tiền.
+    const codCollected = to === 'delivered' && order.paymentMethod === 'cod';
     await m.update(Order, { id: order.id }, {
+      ...(to === 'cancelled' && order.paymentStatus === 'paid' ? { paymentStatus: 'refund_pending' as const } : {}),
+      ...(codCollected ? { paymentStatus: 'paid' as const, paidAt: new Date() } : {}),
       status: to,
       courierLat: plan.courier?.lat ?? null,
       courierLng: plan.courier?.lng ?? null,
@@ -290,6 +327,21 @@ export class OrderService {
       await this.notifications.createForAdmins(m, { title: 'Khách đã hủy đơn', body: `${customer.fullName} đã hủy đơn ${order.code}.`, orderId: order.id });
     }
     return { email: customer.email, fullName: customer.fullName, code: order.code, orderId: order.id, ...n };
+  }
+
+  /** Khóa dòng mã giảm giá, kiểm tra còn dùng được rồi tăng lượt dùng. */
+  private async useVoucher(m: EntityManager, code: string, subtotal: number): Promise<Promotion> {
+    const p = await m.createQueryBuilder(Promotion, 'p').setLock('pessimistic_write').where('p.code = :code', { code }).getOne();
+    const now = Date.now();
+    if (!p || !p.active || p.startsAt.getTime() > now || p.endsAt.getTime() < now) {
+      throw badRequest('VOUCHER_INVALID', 'Mã giảm giá không tồn tại hoặc đã hết hạn');
+    }
+    if (p.usageLimit !== null && p.usedCount >= p.usageLimit) throw badRequest('VOUCHER_INVALID', 'Mã giảm giá đã hết lượt dùng');
+    if (subtotal < p.minOrderValue) {
+      throw badRequest('VOUCHER_INVALID', `Mã này áp dụng cho đơn từ ${p.minOrderValue.toLocaleString('vi-VN')}đ`);
+    }
+    await m.increment(Promotion, { id: p.id }, 'usedCount', 1);
+    return p;
   }
 
   private sendMail(n: Notice | undefined): void {

@@ -13,6 +13,14 @@ const TEST_URL = ADMIN_URL.replace(/\/[^/]*$/, `/${TEST_DB}`);
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = TEST_URL;
 process.env.THROTTLE_LIMIT = '10000';
+// Không phụ thuộc .env trên máy: bật webhook ngân hàng, tắt dịch vụ ngoài.
+process.env.PAYMENT_WEBHOOK_SECRET = 'e2e-secret';
+process.env.BANK_ID = 'MBBank';
+process.env.BANK_ACCOUNT_NO = '0000000000';
+process.env.BANK_ACCOUNT_NAME = 'PAWJOY TEST';
+process.env.GOOGLE_CLIENT_IDS = '';
+process.env.GEMINI_API_KEY = '';
+process.env.ZALOPAY_APP_ID = '';
 process.env.AUTH_THROTTLE_LIMIT = '10000';
 
 class FakeMail {
@@ -484,6 +492,85 @@ describe('PawJoy API (e2e)', () => {
     expect(used.status).toBe(409);
     expect(used.body.code).toBe('PRODUCT_HAS_ORDERS');
     await http().delete(`/api/v1/admin/products/${dup.id}`).set(auth(adminToken)).expect(204);
+  });
+
+  it('mã giảm giá + thanh toán: giảm đúng, webhook ngân hàng, hủy đơn đã trả thì chờ hoàn', async () => {
+    const t = (await http().post('/api/v1/auth/login').send({ email, password: 'Reset@12345678' }).expect(200)).body.accessToken as string;
+    await ds.query(
+      `INSERT INTO promotions (code, name, type, value, "maxDiscount", "minOrderValue", "usageLimit", "startsAt", "endsAt")
+       VALUES ('GIAM10', 'Giảm 10%', 'percent', 10, 50000, 100000, 1, now() - interval '1 day', now() + interval '1 day')`,
+    );
+    const used = async () => (await ds.query(`SELECT "usedCount" FROM promotions WHERE code = 'GIAM10'`))[0].usedCount as number;
+    expect((await http().get('/api/v1/promotions/active').expect(200)).body[0].code).toBe('GIAM10');
+    await http().post('/api/v1/orders').set(auth(t)).send({ ...orderBody(1), voucherCode: 'KHONGCO' }).expect(400)
+      .expect((r) => expect(r.body.code).toBe('VOUCHER_INVALID'));
+
+    const order = (await http().post('/api/v1/orders').set(auth(t)).send({ ...orderBody(1), paymentMethod: 'bank_transfer', voucherCode: 'giam10' }).expect(201)).body as OrderDto;
+    expect(order).toMatchObject({ discount: 10000, total: 120000, voucherCode: 'GIAM10', paymentStatus: 'unpaid' });
+    expect(await used()).toBe(1);
+    await http().post('/api/v1/orders').set(auth(t)).send({ ...orderBody(1), voucherCode: 'GIAM10' }).expect(400);
+
+    const info = await http().get(`/api/v1/orders/${order.id}/payment`).set(auth(t)).expect(200);
+    expect(info.body.qr.content).toBe(order.code);
+    await http().get(`/api/v1/orders/${order.id}/payment`).set(auth(adminToken)).expect(404);
+
+    const hook = (secret: string, amount: number, transactionId = 'FT1') =>
+      http().post('/api/v1/payments/webhook/bank').set('x-webhook-secret', secret)
+        .send({ transactionId, amount, transferContent: order.code.replace('-', '') });
+    await hook('sai', order.total).expect(401);
+    await hook('e2e-secret', 1000).expect(400);
+    await hook('e2e-secret', order.total).expect(204);
+    await hook('e2e-secret', order.total).expect(204); // gửi lặp
+    await hook('e2e-secret', order.total, 'FT2').expect(409);
+    const paid = (await http().get(`/api/v1/orders/${order.id}`).set(auth(t)).expect(200)).body as OrderDto;
+    expect(paid).toMatchObject({ status: 'processing', paymentStatus: 'paid' });
+
+    const cancelled = (await http().post(`/api/v1/orders/${order.id}/cancel`).set(auth(t)).expect(200)).body as OrderDto;
+    expect(cancelled.paymentStatus).toBe('refund_pending');
+    expect(await used()).toBe(0);
+  });
+
+  it('nhắn tin tư vấn: khách gửi, nhân viên trả lời, phân quyền, ảnh lớn', async () => {
+    const t = (await http().post('/api/v1/auth/login').send({ email, password: 'Reset@12345678' }).expect(200)).body.accessToken as string;
+    await http().get('/api/v1/support/messages').expect(401);
+    await http().post('/api/v1/support/messages').set(auth(t)).send({ body: '  ' }).expect(400);
+    const image = `data:image/png;base64,${'A'.repeat(60_000)}`;
+    await http().post('/api/v1/support/messages').set(auth(t)).send({ body: 'Chào shop', image }).expect(201);
+    await http().get('/api/v1/support/staff/conversations').set(auth(t)).expect(403);
+
+    const list = (await http().get('/api/v1/support/staff/conversations').set(auth(adminToken)).expect(200)).body;
+    expect(list[0]).toMatchObject({ customerEmail: email, lastMessage: 'Chào shop', unread: 1 });
+    await http().post(`/api/v1/support/staff/conversations/${list[0].id}/messages`).set(auth(adminToken)).send({ body: 'Shop nghe ạ' }).expect(201);
+    const thread = (await http().get('/api/v1/support/messages?after=0').set(auth(t)).expect(200)).body;
+    expect(thread.messages.map((m: { fromStaff: boolean }) => m.fromStaff)).toEqual([false, true]);
+    expect(thread.unread).toBe(1);
+    await http().post('/api/v1/support/read').set(auth(t)).send({ messageId: thread.messages[1].id }).expect(204);
+    expect((await http().get('/api/v1/support/messages').set(auth(t))).body.unread).toBe(0);
+  });
+
+  it('tìm không dấu + gợi ý; chức năng chưa cấu hình không làm lỗi', async () => {
+    const found = await http().get('/api/v1/products?q=hat thu').expect(200);
+    expect(found.body.items[0].slug).toBe('hat-test');
+    expect((await http().get('/api/v1/search/suggest?q=thu nghiem').expect(200)).body[0].slug).toBe('hat-test');
+    const chat = await http().post('/api/v1/chatbot/message').send({ message: 'xin chào' }).expect(200);
+    expect(chat.body.reply).toBeTruthy();
+    await http().post('/api/v1/auth/google').send({ idToken: 'abc' }).expect(503);
+    await http().post('/api/v1/payments/zalopay/callback').send({ data: '{}', mac: 'x' }).expect(200)
+      .expect((r) => expect(r.body.return_code).toBe(-1));
+  });
+
+  it('admin quản lý danh mục: tạo, sửa, không xóa được danh mục đang có sản phẩm', async () => {
+    const input = { name: 'Thuốc thú y', emoji: '💊', description: '' };
+    await http().post('/api/v1/admin/categories').send(input).expect(401);
+    const c = (await http().post('/api/v1/admin/categories').set(auth(adminToken)).send(input).expect(201)).body;
+    expect(c.slug).toBe('thuoc-thu-y');
+    await http().post('/api/v1/admin/categories').set(auth(adminToken)).send(input).expect(409)
+      .expect((r) => expect(r.body.code).toBe('CATEGORY_EXISTS'));
+    await http().patch(`/api/v1/admin/categories/${c.id}`).set(auth(adminToken)).send({ ...input, name: 'Thuốc' }).expect(200)
+      .expect((r) => expect(r.body).toMatchObject({ name: 'Thuốc', slug: 'thuoc-thu-y' }));
+    await http().delete(`/api/v1/admin/categories/${c.id}`).set(auth(adminToken)).expect(204);
+    const [used] = await ds.query(`SELECT "categoryId" AS id FROM products LIMIT 1`);
+    await http().delete(`/api/v1/admin/categories/${used.id}`).set(auth(adminToken)).expect(409);
   });
 
   it('body quá lớn bị từ chối 413', async () => {
