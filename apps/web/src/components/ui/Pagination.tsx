@@ -1,4 +1,4 @@
-import { pageWindow } from "./pagination";
+import { pageWindow } from "./page-window";
 
 export function Pagination({ page, totalPages, onChange }: { page: number; totalPages: number; onChange: (p: number) => void }) {
   if (totalPages <= 1) return null;
