@@ -32,7 +32,7 @@ export class PaymentService {
   async getPaymentInfo(orderId: string, actor: OrderActor): Promise<PaymentInfoView> {
     const payment = await this.repo.findLatestByOrderId(this.dataSource.manager, orderId);
     // Khách xem đơn của người khác cũng nhận 404
-    if (!payment || (actor.role === 'CUSTOMER' && payment.userId !== actor.id)) {
+    if (!payment || (!['admin', 'staff'].includes(actor.role) && payment.userId !== actor.id)) {
       throw new NotFoundException('Không tìm thấy thông tin thanh toán');
     }
 

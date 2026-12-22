@@ -55,7 +55,8 @@ export class GoogleTokenVerifier {
             sub: payload.sub,
             email: payload.email,
             fullName: payload.name?.trim() || payload.email.split('@')[0],
-            avatarUrl: payload.picture
+            avatarUrl: payload.picture,
+            emailAuthoritative: payload.email.toLowerCase().endsWith('@gmail.com') || Boolean(payload.hd)
         };
     }
 }

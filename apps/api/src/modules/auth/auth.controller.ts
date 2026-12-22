@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { CookieOptions, Response } from 'express';
+import type { Response } from 'express';
 import {
   forgotPasswordSchema,
   loginSchema,
@@ -20,17 +20,11 @@ import {
 import { Public, type AuthedRequest } from '../../common/auth.js';
 import { zod } from '../../common/zod.pipe.js';
 import { getEnv } from '../../config/env.js';
-import { AuthService, REFRESH_TTL_MS, type Session } from './auth.service.js';
+import { AuthService } from './auth.service.js';
+import { AuthCookieService } from './auth-cookie.service.js';
+import { REFRESH_COOKIE_NAME } from './auth.constants.js';
 
-export const REFRESH_COOKIE = 'pj_rt';
-const COOKIE_PATH = '/api/v1/auth';
-
-const cookieOptions = (): CookieOptions => ({
-  httpOnly: true,
-  sameSite: 'lax',
-  secure: getEnv().isProduction,
-  path: COOKIE_PATH,
-});
+export const REFRESH_COOKIE = REFRESH_COOKIE_NAME;
 
 /** Giới hạn chặt hơn mặc định cho toàn bộ /auth/*. */
 const AUTH_THROTTLE = { default: { limit: () => getEnv().authThrottleLimit, ttl: 60_000 } };
@@ -39,7 +33,7 @@ const AUTH_THROTTLE = { default: { limit: () => getEnv().authThrottleLimit, ttl:
 @Throttle(AUTH_THROTTLE)
 @Controller('auth')
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly auth: AuthService) {}
+  constructor(@Inject(AuthService) private readonly auth: AuthService, @Inject(AuthCookieService) private readonly cookies: AuthCookieService) {}
 
   @Post('register')
   register(@Body(zod(registerSchema)) body: RegisterInput): Promise<RegisterResponse> {
@@ -48,8 +42,8 @@ export class AuthController {
 
   @Post('verify-otp')
   @HttpCode(200)
-  async verifyOtp(@Body(zod(verifyOtpSchema)) body: VerifyOtpInput, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
-    return this.respond(res, await this.auth.verifyOtp(body));
+  async verifyOtp(@Body(zod(verifyOtpSchema)) body: VerifyOtpInput, @Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
+    return this.cookies.respond(req, res, await this.auth.verifyOtp(body, this.cookies.getContext(req)));
   }
 
   @Post('resend-otp')
@@ -72,36 +66,21 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  async login(@Body(zod(loginSchema)) body: LoginInput, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
-    return this.respond(res, await this.auth.login(body));
+  async login(@Body(zod(loginSchema)) body: LoginInput, @Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
+    return this.cookies.respond(req, res, await this.auth.login(body, this.cookies.getContext(req)));
   }
 
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
-    try {
-      return this.respond(res, await this.auth.refresh(readCookie(req)));
-    } catch (err) {
-      res.clearCookie(REFRESH_COOKIE, cookieOptions());
-      throw err;
-    }
+    return this.cookies.respond(req, res, await this.auth.refresh(this.cookies.getRefreshToken(req), this.cookies.getContext(req)));
   }
 
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response): Promise<void> {
-    await this.auth.logout(readCookie(req));
-    res.clearCookie(REFRESH_COOKIE, cookieOptions());
+    await this.auth.logout(this.cookies.getRefreshToken(req));
+    this.cookies.clear(res);
   }
 
-  private respond(res: Response, session: Session): AuthResponse {
-    res.cookie(REFRESH_COOKIE, session.refreshToken, { ...cookieOptions(), maxAge: REFRESH_TTL_MS });
-    res.setHeader('Cache-Control', 'no-store');
-    return session.body;
-  }
-}
-
-function readCookie(req: AuthedRequest): string | undefined {
-  const value = (req as unknown as { cookies?: Record<string, unknown> }).cookies?.[REFRESH_COOKIE];
-  return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : undefined;
 }

@@ -14,6 +14,6 @@ export function generateOrderCode(now = new Date()) {
 const ORDER_CODE_PATTERN = new RegExp(`PJ\\d{8}[${ALPHABET}]{6}`, 'i');
 
 export function extractOrderCode(text: string): string | null {
-  const match = text.match(ORDER_CODE_PATTERN);
+  const match = text.match(/DH\d{8}-\d{4,9}(?!\d)/i) ?? text.match(ORDER_CODE_PATTERN);
   return match ? match[0].toUpperCase() : null;
 }

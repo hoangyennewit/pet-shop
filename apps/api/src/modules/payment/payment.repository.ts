@@ -4,7 +4,7 @@ import { PaymentMethod } from './entities/payment.enums.js';
 import { PaymentRow } from './interfaces/payment-row.interface.js';
 
 const SELECT_PAYMENT = `
-  SELECT p.id, p.order_id AS "orderId", o.order_code AS "orderCode", o.user_id AS "userId",
+  SELECT p.id, p.order_id AS "orderId", o.code AS "orderCode", o."userId" AS "userId",
          p.method, p.amount::float8 AS amount, p.status,
          p.transaction_id AS "transactionId", p.paid_at AS "paidAt"
     FROM payments p
@@ -25,7 +25,7 @@ export class PaymentRepository {
   async lockByOrderCode(em: EntityManager, orderCode: string, method: PaymentMethod) {
     const rows = await em.query<PaymentRow[]>(
       `${SELECT_PAYMENT}
-        WHERE o.order_code = $1 AND p.method = $2
+        WHERE o.code = $1 AND p.method = $2
         ORDER BY p.created_at DESC LIMIT 1
         FOR UPDATE OF p`,
       [orderCode, method],
@@ -37,7 +37,7 @@ export class PaymentRepository {
   async lockBankTransferByOrderCode(em: EntityManager, orderCode: string) {
     const rows = await em.query<PaymentRow[]>(
       `${SELECT_PAYMENT}
-        WHERE o.order_code = $1 AND p.method = $2
+        WHERE o.code = $1 AND p.method = $2
         ORDER BY p.created_at DESC LIMIT 1
         FOR UPDATE OF p`,
       [orderCode, PaymentMethod.BANK_TRANSFER],

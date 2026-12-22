@@ -20,10 +20,10 @@ export class CartRepository {
     return em.query<{ id: string }[]>(
       `SELECT v.id
          FROM product_variants v
-         JOIN products p ON p.id = v.product_id
+         JOIN products p ON p.id = v."productId"
         WHERE v.id = ANY($1::uuid[])
-          AND v.is_active = TRUE
-          AND p.status = 'ACTIVE'`,
+          AND v.active = TRUE
+          AND p.active`,
       [variantIds],
     );
   }

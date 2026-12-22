@@ -3,7 +3,7 @@ import {
   PrimaryGeneratedColumn, UpdateDateColumn,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
-import { Order } from '../../order/entities/order.entity.js';
+import type { Order } from '../../../database/entities.js';
 import { numericTransformer } from '../../../common/transformers/value-transformer.js';
 import { PaymentMethod, PaymentStatus } from './payment.enums.js';
 
@@ -15,7 +15,8 @@ export class Payment {
   @Column({ name: 'order_id', type: 'uuid' })
   orderId!: string;
 
-  @ManyToOne(() => Order, (order) => order.payments, { onDelete: 'CASCADE', nullable: false })
+  // String target tránh vòng import runtime với database/entities.ts.
+  @ManyToOne('Order', 'payments', { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'order_id' })
   order!: Relation<Order>;
 

@@ -3,6 +3,8 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  '@scarf/scarf': false
   argon2: true
+  protobufjs: false
   sharp: false
   unrs-resolver: false

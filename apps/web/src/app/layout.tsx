@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Inter, Be_Vietnam_Pro } from "next/font/google";
-
-import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { CustomerLayout } from "@/layouts/customer/CustomerLayout";
 
@@ -36,13 +34,9 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-white text-gray-900">
         <Providers>
-          <AuthProvider>
-            <CartProvider>
-              <CustomerLayout>
-                {children}
-              </CustomerLayout>
-            </CartProvider>
-          </AuthProvider>
+          <CartProvider>
+            <CustomerLayout>{children}</CustomerLayout>
+          </CartProvider>
         </Providers>
       </body>
     </html>

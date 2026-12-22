@@ -5,7 +5,7 @@ export interface NavItem {
 
 export const customerNav: NavItem[] = [
   { label: 'Trang chủ', href: '/' },
-  { label: 'Cửa hàng', href: '/products' },
+  { label: 'Cửa hàng', href: '/shop' },
 ];
 
 export function isActive(pathname: string, href: string) {

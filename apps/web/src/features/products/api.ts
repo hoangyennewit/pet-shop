@@ -10,7 +10,7 @@ export async function getProducts(
   }
 
   const query = includeHidden ? "?includeHidden=true" : "";
-  const response = await fetch(`${API_URL.replace(/\/$/, "")}/products${query}`, {
+  const response = await fetch(`${API_URL.replace(/\/$/, "")}/catalog/products${query}`, {
     signal,
     cache: "no-store",
   });

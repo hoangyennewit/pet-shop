@@ -65,7 +65,10 @@ export class CustomerService {
     }
     await this.ds.transaction(async (m) => {
       await m.query(`UPDATE "users" SET "active" = $2, "updatedAt" = now() WHERE "id" = $1`, [id, active]);
-      if (!active) await m.query(`UPDATE "refresh_tokens" SET "revokedAt" = now() WHERE "userId" = $1 AND "revokedAt" IS NULL`, [id]);
+      if (!active) {
+        await m.query(`UPDATE "refresh_tokens" SET "revokedAt" = now() WHERE "userId" = $1 AND "revokedAt" IS NULL`, [id]);
+        await m.query(`UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, [id]);
+      }
     });
     return this.get(id);
   }

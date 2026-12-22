@@ -9,18 +9,18 @@ export class CheckoutRepository {
   findSelectedItems(em: EntityManager, userId: string) {
     return em.query<CheckoutItemRow[]>(
       `SELECT ci.id, ci.variant_id AS "variantId",
-              p.name AS "productName", v.variant_name AS "variantName",
+              p.name AS "productName", v.label AS "variantName",
               v.price::float8 AS "unitPrice", ci.quantity,
-              COALESCE(inv.quantity_on_hand - inv.quantity_reserved, 0) AS available,
-              (v.is_active AND p.status = 'ACTIVE') AS purchasable,
-              (SELECT i.url FROM product_images i
+              v.stock AS available,
+              (v.active AND p.active) AS purchasable,
+              COALESCE((SELECT i.url FROM product_images i
                 WHERE i.product_id = p.id AND (i.variant_id = v.id OR i.variant_id IS NULL)
                 ORDER BY (i.variant_id = v.id) DESC NULLS LAST, i.is_primary DESC, i.sort_order
-                LIMIT 1) AS "thumbnailUrl"
+                LIMIT 1), p.images ->> 0) AS "thumbnailUrl"
          FROM cart_items ci
          JOIN carts c ON c.id = ci.cart_id
          JOIN product_variants v ON v.id = ci.variant_id
-         JOIN products p ON p.id = v.product_id
+         JOIN products p ON p.id = v."productId"
          LEFT JOIN inventories inv ON inv.variant_id = v.id
         WHERE c.user_id = $1 AND ci.selected = TRUE
         ORDER BY ci.created_at`,
@@ -30,10 +30,10 @@ export class CheckoutRepository {
 
   async findDefaultAddress(em: EntityManager, userId: string) {
     const rows = await em.query<UserAddressRow[]>(
-      `SELECT id, recipient_name AS "recipientName", phone, province, district, ward, street
-         FROM user_addresses
-        WHERE user_id = $1 AND is_default = TRUE
-        ORDER BY updated_at DESC LIMIT 1`,
+      `SELECT id, name AS "recipientName", phone, province, district, ward, CASE WHEN street = '' THEN address ELSE street END AS street
+         FROM addresses
+        WHERE "userId" = $1 AND "isDefault" = TRUE
+        ORDER BY "createdAt" DESC LIMIT 1`,
       [userId],
     );
     return rows[0] ?? null;
@@ -41,7 +41,7 @@ export class CheckoutRepository {
 
   async findProfile(em: EntityManager, userId: string) {
     const rows = await em.query<CheckoutProfile[]>(
-      `SELECT full_name AS "fullName", phone, email FROM users WHERE id = $1`,
+      `SELECT "fullName", phone, email FROM users WHERE id = $1`,
       [userId],
     );
     return rows[0] ?? { fullName: '', phone: null, email: '' };

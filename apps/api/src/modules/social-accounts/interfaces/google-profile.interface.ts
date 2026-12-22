@@ -3,4 +3,5 @@ export interface GoogleProfile {
   email: string;
   fullName: string;
   avatarUrl?: string;
+  emailAuthoritative: boolean;
 }

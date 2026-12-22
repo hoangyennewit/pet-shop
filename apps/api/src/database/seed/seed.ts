@@ -1,10 +1,13 @@
 import { calcOrderTotals, type OrderStatus } from '@pet-shop/shared';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { getEnv } from '../../config/env.js';
 import { hashPassword } from '../../common/utils/password.js';
 import { createDataSource } from '../data-source.js';
 import { Category, Order, OrderEvent, OrderItem, Product, ProductVariant, User } from '../entities.js';
 import { formatOrderCode, STATUS_EVENT_TITLE, statusNotification, vnDay } from '../../modules/order/order.logic.js';
+import { Payment } from '../../modules/payment/entities/payment.entity.js';
+import { PaymentMethod, PaymentStatus } from '../../modules/payment/entities/payment.enums.js';
+import { syncCatalogDimensions, syncVariantInventory } from '../catalog-sync.js';
 import { Notification } from '../entities.js';
 import { CATEGORIES, DEMO_ORDERS, PRODUCTS, sectionsFor } from './seed-data.js';
 
@@ -21,7 +24,7 @@ async function upsertUser(ds: DataSource, data: { email: string; fullName: strin
   );
 }
 
-async function seedCatalog(ds: DataSource): Promise<void> {
+async function seedCatalog(ds: EntityManager): Promise<void> {
   const catRepo = ds.getRepository(Category);
   const cats = new Map<string, Category>();
   for (const [position, c] of CATEGORIES.entries()) {
@@ -40,16 +43,18 @@ async function seedCatalog(ds: DataSource): Promise<void> {
       species: def.species,
       categoryId: cats.get(def.cat)!.id,
       emoji: def.emoji,
-      images: [],
+      images: found?.images ?? [],
       sections: sectionsFor(def),
       active: true,
       // Sản phẩm đầu danh sách là mới nhất khi sắp xếp "newest".
       createdAt: found?.createdAt ?? new Date(Date.now() - idx * HOUR),
     }));
+    await syncCatalogDimensions(ds, product.id);
     for (const [position, [label, price, oldPrice, stock]] of def.variants.entries()) {
       const v = await varRepo.findOne({ where: { productId: product.id, label } });
       // Không ghi đè tồn kho của biến thể đã có (để seed lặp lại không reset kho).
-      await varRepo.save(Object.assign(v ?? varRepo.create({ stock }), { productId: product.id, label, price, oldPrice, position }));
+      const saved = await varRepo.save(Object.assign(v ?? varRepo.create({ stock }), { productId: product.id, label, price, oldPrice, position }));
+      if (!v) await syncVariantInventory(ds, saved.id);
     }
   }
 }
@@ -100,6 +105,24 @@ async function seedDemoOrders(ds: DataSource, customer: User): Promise<void> {
           updatedAt: created,
         }),
       );
+      // Demo pending/processing orders reserve real stock. Historical shipped orders
+      // use already-current seed stock, and are not deducted a second time.
+      const keepsStock = spec.status === 'pending' || spec.status === 'processing';
+      if (keepsStock) for (const l of lines) {
+        if (l.variant.stock === null) continue;
+        if (l.variant.stock < l.quantity) throw new Error('Demo order exceeds stock');
+        await m.query('UPDATE inventories SET quantity_reserved=quantity_reserved+$2 WHERE variant_id=$1', [l.variant.id,l.quantity]);
+        await m.update(ProductVariant, { id: l.variant.id }, { stock: l.variant.stock-l.quantity });
+        await m.query(`INSERT INTO inventory_logs(variant_id, actor_id, type, quantity_change, reference_id, note)
+          VALUES($1,$2,'RESERVE',$3,$4,'Seed demo order')`, [l.variant.id, customer.id, -l.quantity, order.id]);
+      }
+      await m.insert(Payment, {
+        orderId: order.id, method: spec.payment === 'cod' ? PaymentMethod.COD : PaymentMethod.BANK_TRANSFER,
+        amount: totals.total,
+        status: spec.status === 'cancelled' ? PaymentStatus.FAILED :
+          (spec.status === 'delivered' || (shipping && spec.payment !== 'cod')) ? PaymentStatus.PAID : PaymentStatus.PENDING,
+        paidAt: spec.status === 'delivered' || (shipping && spec.payment !== 'cod') ? created : null,
+      });
       await m.insert(
         OrderItem,
         lines.map((l, position) => ({
@@ -109,6 +132,9 @@ async function seedDemoOrders(ds: DataSource, customer: User): Promise<void> {
           productName: l.product.name,
           emoji: l.product.emoji,
           variantLabel: l.variant.label,
+          sku: l.variant.sku,
+          thumbnailUrl: l.product.images[0] ?? null,
+          reservedQuantity: keepsStock && l.variant.stock !== null ? l.quantity : 0,
           quantity: l.quantity,
           unitPrice: l.variant.price,
           position,
@@ -123,6 +149,9 @@ async function seedDemoOrders(ds: DataSource, customer: User): Promise<void> {
         await m.insert(OrderEvent, {
           orderId: order.id,
           status,
+          fromStatus: i === 0 ? null : path[i-1],
+          changedBy: customer.id,
+          isStatusTransition: true,
           title: STATUS_EVENT_TITLE[status],
           note: status === 'cancelled' ? 'Khách hàng đã hủy đơn' : null,
           lat: atShipping ? COURIER.lat : atDelivered ? DANANG.lat : null,
@@ -146,7 +175,7 @@ async function main(): Promise<void> {
     const adminPassword = env.seedAdminPassword ?? (env.isProduction ? undefined : 'Admin@12345');
     if (!adminPassword) throw new Error('Production yêu cầu đặt SEED_ADMIN_PASSWORD');
     await upsertUser(ds, { email: 'admin@pawjoy.vn', fullName: 'Quản trị PawJoy', phone: null, password: adminPassword, role: 'admin' });
-    await seedCatalog(ds);
+    await ds.transaction((m) => seedCatalog(m));
     if (!env.isProduction) {
       const customer = await upsertUser(ds, { email: 'khach@pawjoy.vn', fullName: 'Nguyễn Minh Anh', phone: '0905123456', password: 'Khach@12345', role: 'customer' });
       await seedDemoOrders(ds, customer);

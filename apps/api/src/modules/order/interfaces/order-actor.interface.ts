@@ -1,4 +1,4 @@
-export type OrderActorRole = 'CUSTOMER' | 'STAFF' | 'ADMIN';
+export type OrderActorRole = 'customer' | 'staff' | 'admin';
 
 export interface OrderActor {
   id: string;

@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, LessThan, Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import type {
   AuthResponse,
   ForgotPasswordInput,
@@ -15,8 +15,6 @@ import type {
 import { AppError, badRequest, forbidden, tooMany, unauthorized } from '../../common/errors.js';
 import { ACCESS_TOKEN_TTL_SECONDS, signAccessToken } from '../../common/utils/jwt.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from '../../common/utils/password.js';
-import { randomToken, sha256Hex } from '../../common/utils/crypto.js';
-import { randomUUID } from 'node:crypto';
 import { RefreshToken, User } from '../../database/entities.js';
 import { toUserDto } from '../user/user.mapper.js';
 import { afterFailedLogin, isLocked, lockRetryAfterSeconds } from './lockout.policy.js';
@@ -35,6 +33,7 @@ import {
   PasswordResetRequestedEvent,
 } from './events/auth.event.js';
 import { PasswordService } from './providers/password.service.js';
+import type { RequestContext } from './interfaces/request-context.interface.js';
 import { TokenService } from './providers/token.service.js';
 
 export const REFRESH_TTL_MS = 7 * 24 * 60 * 60_000;
@@ -62,20 +61,21 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterInput): Promise<RegisterResponse> {
-    const existing = await this.users.findOne({ where: { email: input.email } });
+    const existing = await this.users.findOne({ where: { email: input.email.trim().toLowerCase() } });
     if (existing?.emailVerified) throw new AppError(409, 'EMAIL_TAKEN', 'Email này đã được đăng ký');
 
     const passwordHash = await hashPassword(input.password);
     let user: User;
     if (existing) {
-      existing.fullName = input.fullName;
-      existing.phone = input.phone ?? null;
-      existing.passwordHash = passwordHash;
-      user = await this.users.save(existing);
+      const changed = await this.users.update({ id: existing.id, emailVerified: false }, {
+        fullName: input.fullName, phone: input.phone ?? null, passwordHash,
+      });
+      if (!changed.affected) throw new AppError(409, 'EMAIL_TAKEN', 'Email này đã được đăng ký');
+      user = await this.users.findOneByOrFail({ id: existing.id });
     } else {
       try {
         user = await this.users.save(
-          this.users.create({ email: input.email, fullName: input.fullName, phone: input.phone ?? null, passwordHash, role: 'customer' }),
+          this.users.create({ email: input.email.trim().toLowerCase(), fullName: input.fullName, phone: input.phone ?? null, passwordHash, role: 'customer' }),
         );
       } catch (err) {
         if (isUniqueViolation(err)) throw new AppError(409, 'EMAIL_TAKEN', 'Email này đã được đăng ký');
@@ -97,7 +97,7 @@ export class AuthService {
       otpExpiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
       resendAfter: OTP_RESEND_COOLDOWN_SECONDS,
     });
-    const user = await this.users.findOne({ where: { email: input.email } });
+    const user = await this.users.findOne({ where: { email: input.email.trim().toLowerCase() } });
     if (!user || user.emailVerified || !user.active) return generic();
 
     const res = await this.otp.issue(user);
@@ -115,7 +115,7 @@ export class AuthService {
       otpExpiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
       resendAfter: OTP_RESEND_COOLDOWN_SECONDS,
     });
-    const user = await this.users.findOne({ where: { email: input.email } });
+    const user = await this.users.findOne({ where: { email: input.email.trim().toLowerCase() } });
     if (!user || !user.emailVerified || !user.active) return generic();
     const res = await this.otp.issue(user, new Date(), 'reset');
     if (res.sent) return { email: user.email, otpExpiresAt: res.otpExpiresAt.toISOString(), resendAfter: res.resendAfter };
@@ -126,7 +126,7 @@ export class AuthService {
   async resetPassword(input: ResetPasswordInput): Promise<void> {
     // Cùng quy tắc mật khẩu cho mọi input, không tiết lộ user tồn tại.
     this.passwordService.assertStrong(input.newPassword);
-    const user = await this.users.findOne({ where: { email: input.email } });
+    const user = await this.users.findOne({ where: { email: input.email.trim().toLowerCase() } });
     if (!user || !user.emailVerified || !user.active) {
       await burnPasswordCheck(input.newPassword);
       throw badRequest('OTP_INVALID', 'Mã OTP không đúng hoặc đã hết hạn');
@@ -144,7 +144,7 @@ export class AuthService {
       token,
       VerificationTokenType.EMAIL_VERIFY,
     );
-    await this.users.update({ id: userId }, { emailVerified: true });
+    await this.users.update({ id: userId }, { emailVerified: true, emailVerifiedAt: new Date() });
   }
 
   /** Phản hồi không tiết lộ email có tồn tại hay đã xác thực hay không. */
@@ -156,7 +156,7 @@ export class AuthService {
 
   /** Luồng quên mật khẩu qua link xác thực của HEAD. */
   async forgotPasswordByToken(dto: ForgotPasswordDto): Promise<void> {
-    const user = await this.users.findOne({ where: { email: dto.email } });
+    const user = await this.users.findOne({ where: { email: dto.email.trim().toLowerCase() } });
     if (!user || !user.active) return;
 
     const token = await this.tokenService.createVerificationToken(
@@ -210,19 +210,20 @@ export class AuthService {
     return this.issueSession(user);
   }
 
-  async verifyOtp(input: VerifyOtpInput): Promise<Session> {
-    const user = await this.users.findOne({ where: { email: input.email } });
+  async verifyOtp(input: VerifyOtpInput, ctx: RequestContext = {}): Promise<Session> {
+    const user = await this.users.findOne({ where: { email: input.email.trim().toLowerCase() } });
     if (!user || user.emailVerified) throw badRequest('OTP_INVALID', 'Mã OTP không đúng hoặc đã hết hạn');
     this.assertActive(user);
     await this.otp.verify(user.id, input.otp);
     user.emailVerified = true;
+    user.emailVerifiedAt = new Date();
     await this.users.save(user);
-    return this.issueSession(user);
+    return this.issueSession(user, ctx);
   }
 
-  async login(input: LoginInput): Promise<Session> {
+  async login(input: LoginInput, ctx: RequestContext = {}): Promise<Session> {
     const now = new Date();
-    const user = await this.users.findOne({ where: { email: input.email } });
+    const user = await this.users.findOne({ where: { email: input.email.trim().toLowerCase() } });
     if (!user) {
       await burnPasswordCheck(input.password);
       throw invalidCredentials();
@@ -258,39 +259,26 @@ export class AuthService {
     }
     this.assertActive(user);
     if (!user.emailVerified) throw forbidden('EMAIL_NOT_VERIFIED', 'Email chưa được xác thực, vui lòng nhập mã OTP');
-    return this.issueSession(user);
+    return this.issueSession(user, ctx);
   }
 
-  async refresh(rawToken: string | undefined): Promise<Session> {
+  async refresh(rawToken: string | undefined, ctx: RequestContext = {}): Promise<Session> {
     if (!rawToken) throw invalidRefresh();
-    const now = new Date();
-    const row = await this.tokens.findOne({ where: { tokenHash: sha256Hex(rawToken) } });
-    if (!row || row.expiresAt.getTime() <= now.getTime()) throw invalidRefresh();
-
-    if (row.revokedAt) {
-      const withinLeeway = row.rotated && now.getTime() - row.revokedAt.getTime() <= REFRESH_REUSE_LEEWAY_MS;
-      if (!withinLeeway) {
-        // Token cũ bị dùng lại → nghi bị đánh cắp: thu hồi cả chuỗi.
-        await this.revokeFamily(row.familyId);
-        throw invalidRefresh('REFRESH_TOKEN_REUSED');
-      }
-    } else {
-      // Thu hồi nguyên tử; nếu request song song đã thu hồi trước thì coi như trong khoảng leeway.
-      await this.tokens.update({ id: row.id, revokedAt: IsNull() }, { revokedAt: now, rotated: true });
-    }
-
-    const user = await this.users.findOne({ where: { id: row.userId } });
-    // Giữ yêu cầu thu hồi tất cả phiên khi user bị vô hiệu hóa của HEAD.
+    const rotated = await this.tokenService.rotateRefreshToken(rawToken, ctx);
+    const user = await this.users.findOne({ where: { id: rotated.userId } });
     if (!user || !user.active || !user.emailVerified) {
-      await this.revokeAllForUser(row.userId);
+      await this.tokenService.revokeAllForUser(rotated.userId);
       throw invalidRefresh();
     }
-    return this.issueSession(user, row.familyId);
+    return {
+      refreshToken: rotated.token,
+      refreshTokenExpiresAt: rotated.expiresAt,
+      body: { accessToken: await signAccessToken(user), expiresIn: ACCESS_TOKEN_TTL_SECONDS, user: toUserDto(user) },
+    };
   }
 
   async logout(rawToken: string | undefined): Promise<void> {
-    if (!rawToken) return;
-    await this.tokens.update({ tokenHash: sha256Hex(rawToken), revokedAt: IsNull() }, { revokedAt: new Date() });
+    if (rawToken) await this.tokenService.revokeRefreshToken(rawToken);
   }
 
   /** Đăng xuất mọi thiết bị (HEAD). */
@@ -335,27 +323,18 @@ export class AuthService {
     }
   }
 
-  revokeAllForUser(userId: string): Promise<unknown> {
-    return this.tokens.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+  async revokeAllForUser(userId: string): Promise<void> {
+    await this.tokens.update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    await this.tokenService.revokeAllForUser(userId);
   }
 
-  private revokeFamily(familyId: string): Promise<unknown> {
-    return this.tokens.update({ familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
-  }
-
-  private async issueSession(user: User, familyId: string = randomUUID()): Promise<Session> {
-    const refreshToken = randomToken(32);
-    const refreshTokenExpiresAt = new Date(Date.now() + REFRESH_TTL_MS);
-    await this.tokens.insert({
-      userId: user.id,
-      tokenHash: sha256Hex(refreshToken),
-      familyId,
-      expiresAt: refreshTokenExpiresAt,
-    });
-    // Dọn token hết hạn của người dùng này.
-    await this.tokens.delete({ userId: user.id, expiresAt: LessThan(new Date()) });
+  async issueSession(user: User, ctx: RequestContext = {}): Promise<Session> {
+    this.assertActive(user);
+    if (!user.emailVerified) throw forbidden('EMAIL_NOT_VERIFIED', 'Email chưa được xác thực');
+    const refresh = await this.tokenService.issueRefreshToken(user.id, ctx);
     const accessToken = await signAccessToken(user);
-    return { refreshToken, refreshTokenExpiresAt, body: { accessToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS, user: toUserDto(user) } };
+    return { refreshToken: refresh.token, refreshTokenExpiresAt: refresh.expiresAt,
+      body: { accessToken, expiresIn: ACCESS_TOKEN_TTL_SECONDS, user: toUserDto(user) } };
   }
 }
 

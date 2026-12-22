@@ -79,6 +79,7 @@ export class UsersService {
       passwordHash: null,
       fullName: input.fullName,
       avatarUrl: input.avatarUrl ?? null,
+      emailVerified: true,
       emailVerifiedAt: new Date(),
     });
     return this.saveUnique(user);
@@ -105,7 +106,7 @@ export class UsersService {
   async markEmailVerified(userId: string): Promise<void> {
     await this.users.update(
       { id: userId, emailVerifiedAt: IsNull() },
-      { emailVerifiedAt: new Date() },
+      { emailVerified: true, emailVerifiedAt: new Date() },
     );
   }
 

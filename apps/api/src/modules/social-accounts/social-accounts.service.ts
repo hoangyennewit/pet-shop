@@ -1,138 +1,83 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
+import { User, OtpCode, RefreshToken } from '../../database/entities.js';
+import { UserSession } from '../auth/entities/user-session.entity.js';
+import { VerificationToken } from '../auth/entities/verification-token.entity.js';
+import { AuthService, type Session } from '../auth/auth.service.js';
 import { AUTH_MESSAGES } from '../auth/auth.constants.js';
 import { AUTH_EVENTS, UserRegisteredEvent } from '../auth/events/auth.event.js';
-import { AuthResult } from '../auth/interfaces/auth-result.interface.js';
-import { RequestContext } from '../auth/interfaces/request-context.interface.js';
-import { toAuthUser } from '../auth/mappers/auth-user.mapper.js';
-import { TokenService } from '../auth/providers/token.service.js';
-import { User } from '../user/entities/user.entity.js';
-import { UsersService } from '../user/users.service.js';
-import { GoogleLoginDto } from './dto/google-login.dto.js';
+import type { RequestContext } from '../auth/interfaces/request-context.interface.js';
+import type { GoogleLoginDto } from './dto/google-login.dto.js';
 import { SocialAccount } from './entities/social-account.entity.js';
 import { GoogleTokenVerifier } from './providers/google-token.verifier.js';
-import { GoogleProfile } from './interfaces/google-profile.interface.js';
+import type { GoogleProfile } from './interfaces/google-profile.interface.js';
 import { SocialProvider } from './social-accounts.constants.js';
 
-/**
- * Đăng nhập bằng tài khoản bên thứ ba (hiện là Google):
- *   1. Xác minh ID token của Google (GoogleTokenVerifier)
- *   2. Tìm/liên kết/tạo user và LƯU liên kết vào bảng social_accounts
- *   3. Nhờ TokenService cấp token riêng của backend (access 15 phút + refresh)
- */
 @Injectable()
 export class SocialAccountsService {
   constructor(
-    @InjectRepository(SocialAccount)
-    private readonly accounts: Repository<SocialAccount>,
-    private readonly googleTokenVerifier: GoogleTokenVerifier,
-    private readonly usersService: UsersService,
-    private readonly tokenService: TokenService,
-    private readonly eventEmitter: EventEmitter2,
+    private readonly ds: DataSource,
+    private readonly verifier: GoogleTokenVerifier,
+    private readonly auth: AuthService,
+    private readonly events: EventEmitter2,
   ) {}
 
-  async loginWithGoogle(
-    dto: GoogleLoginDto,
-    ctx: RequestContext,
-  ): Promise<AuthResult> {
-    const profile = await this.googleTokenVerifier.verify(dto.idToken);
-    const user = await this.resolveUser(SocialProvider.GOOGLE, profile);
-
-    this.assertActive(user);
-
-    const session = await this.tokenService.issueSession(user, ctx);
-    return { ...session, user: toAuthUser(user) };
+  async loginWithGoogle(dto: GoogleLoginDto, ctx: RequestContext): Promise<Session> {
+    const profile = await this.verifier.verify(dto.idToken);
+    let result: { user: User; created: boolean };
+    try { result = await this.resolveUser(profile); }
+    catch (error) {
+      // Retry only unique conflicts from a simultaneous first login.
+      if ((error as { driverError?: { code?: string } })?.driverError?.code !== '23505') throw error;
+      result = await this.resolveUser(profile);
+    }
+    if (result.created) this.events.emit(AUTH_EVENTS.USER_REGISTERED,
+      new UserRegisteredEvent(result.user.id, result.user.email, result.user.fullName));
+    return this.auth.issueSession(result.user, ctx);
   }
 
-  /**
-   * Tìm hoặc tạo user ứng với tài khoản Google, theo thứ tự:
-   *  1. Google này đã liên kết trước đó      → dùng user đã liên kết
-   *  2. Email trùng một user có sẵn          → liên kết vào user đó
-   *  3. Chưa có gì                           → tạo user mới
-   */
-  private async resolveUser(
-    provider: SocialProvider,
-    profile: GoogleProfile,
-  ): Promise<User> {
-    // 1. Đã liên kết
-    const linked = await this.accounts.findOne({
-      where: { provider, providerUserId: profile.sub },
-    });
-    if (linked) {
-      const linkedUser = await this.usersService.findById(linked.userId);
-      if (linkedUser) return linkedUser;
-    }
-
-    // 2. Email trùng tài khoản có sẵn
-    const email = profile.email.trim().toLowerCase();
-    const existing = await this.usersService.findByEmail(email);
-    if (existing) return this.linkToExistingUser(existing, provider, profile);
-
-    // 3. Tạo user mới (email do Google xác thực, chưa có mật khẩu)
-    try {
-      const created = await this.usersService.createFromSocial({
-        email,
-        fullName: profile.fullName,
-        avatarUrl: profile.avatarUrl,
-      });
-      await this.saveLink(created.id, provider, profile.sub, email);
-      this.eventEmitter.emit(
-        AUTH_EVENTS.USER_REGISTERED,
-        new UserRegisteredEvent(created.id, created.email, created.fullName),
-      );
-      return created;
-    } catch (error) {
-      // Hai lần đăng nhập Google đầu tiên chạy song song: bên kia đã tạo user
-      if (error instanceof ConflictException) {
-        const raced = await this.usersService.findByEmail(email);
-        if (raced) return this.linkToExistingUser(raced, provider, profile);
+  private resolveUser(profile: GoogleProfile): Promise<{ user: User; created: boolean }> {
+    return this.ds.transaction(async m => {
+      const users = m.getRepository(User);
+      const accounts = m.getRepository(SocialAccount);
+      const provider = SocialProvider.GOOGLE;
+      const linked = await accounts.findOneBy({ provider, providerUserId: profile.sub });
+      if (linked) {
+        const user = await users.findOne({ where: { id: linked.userId }, lock: { mode: 'pessimistic_write' } });
+        if (!user?.active) throw new ForbiddenException(AUTH_MESSAGES.ACCOUNT_BLOCKED);
+        return { user, created: false };
       }
-      throw error;
-    }
-  }
-
-  private async linkToExistingUser(
-    existing: User,
-    provider: SocialProvider,
-    profile: GoogleProfile,
-  ): Promise<User> {
-    this.assertActive(existing);
-
-    if (!existing.emailVerifiedAt) {
-      // Chống "pre-hijacking": kẻ xấu có thể đã đăng ký trước bằng email của
-      // nạn nhân (chưa xác thực) và biết mật khẩu. Khi chủ thật đăng nhập
-      // Google: xóa mật khẩu cũ, thu hồi mọi phiên, rồi mới liên kết.
-      await this.usersService.clearPassword(existing.id);
-      await this.tokenService.revokeAllForUser(existing.id);
-      await this.usersService.markEmailVerified(existing.id);
-    }
-
-    await this.saveLink(existing.id, provider, profile.sub, existing.email);
-
-    // Đọc lại để trả đúng trạng thái emailVerified vừa cập nhật
-    return (await this.usersService.findById(existing.id)) ?? existing;
-  }
-
-  /** Lưu liên kết vào social_accounts. Đã tồn tại thì bỏ qua (idempotent). */
-  private async saveLink(
-    userId: string,
-    provider: SocialProvider,
-    providerUserId: string,
-    email: string,
-  ): Promise<void> {
-    await this.accounts
-      .createQueryBuilder()
-      .insert()
-      .values({ userId, provider, providerUserId, email })
-      .orIgnore() // ON CONFLICT DO NOTHING theo UNIQUE (provider, provider_user_id)
-      .execute();
-  }
-
-  private assertActive(user: User): void {
-    if (!user.isActive) {
-      throw new ForbiddenException(AUTH_MESSAGES.ACCOUNT_BLOCKED);
-    }
+      const email = profile.email.trim().toLowerCase();
+      let user = await users.findOne({ where: { email }, lock: { mode: 'pessimistic_write' } });
+      const created = !user;
+      if (user) {
+        if (!user.active) throw new ForbiddenException(AUTH_MESSAGES.ACCOUNT_BLOCKED);
+        if (user.role !== 'customer' || !profile.emailAuthoritative)
+          throw new ConflictException('Hãy đăng nhập bằng phương thức hiện tại để xác minh tài khoản trước khi liên kết Google.');
+        // Do not attach a second Google identity to the same user silently.
+        const previous = await accounts.findOneBy({ userId: user.id, provider });
+        if (previous && previous.providerUserId !== profile.sub)
+          throw new ConflictException('Tài khoản đã liên kết một tài khoản Google khác.');
+        if (!user.emailVerified) {
+          const now = new Date();
+          await users.update({ id: user.id }, { passwordHash: null, emailVerified: true, emailVerifiedAt: now, failedLogins: 0, lockedUntil: null });
+          await m.update(UserSession, { userId: user.id, revokedAt: IsNull() }, { revokedAt: now });
+          await m.update(RefreshToken, { userId: user.id, revokedAt: IsNull() }, { revokedAt: now });
+          await m.update(VerificationToken, { userId: user.id, usedAt: IsNull() }, { usedAt: now });
+          await m.delete(OtpCode, { userId: user.id });
+          user = await users.findOneByOrFail({ id: user.id });
+        }
+      } else {
+        if (!profile.emailAuthoritative) throw new ConflictException('Email Google bên thứ ba cần xác thực qua đăng ký hoặc phương thức hiện có.');
+        user = await users.save(users.create({
+          email, fullName: profile.fullName.slice(0, 150), avatarUrl: profile.avatarUrl ?? null,
+          passwordHash: null, emailVerified: true, emailVerifiedAt: new Date(),
+          role: 'customer', active: true,
+        }));
+      }
+      await accounts.insert({ userId: user.id, provider, providerUserId: profile.sub, email });
+      return { user, created };
+    });
   }
 }

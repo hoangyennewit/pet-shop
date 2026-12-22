@@ -43,15 +43,64 @@ export type ProductQuery = {
 type Opt = { signal?: AbortSignal };
 
 export const authApi = {
-  register: (body: RegisterInput) => api.request<RegisterResponse>("/auth/register", { method: "POST", body, auth: false }),
-  verifyOtp: (body: VerifyOtpInput) => api.request<AuthResponse>("/auth/verify-otp", { method: "POST", body, auth: false }),
+  register: (body: RegisterInput) =>
+    api.request<RegisterResponse>("/auth/register", {
+      method: "POST",
+      body,
+      auth: false,
+    }),
+
+  verifyOtp: (body: VerifyOtpInput) =>
+    api.request<AuthResponse>("/auth/verify-otp", {
+      method: "POST",
+      body,
+      auth: false,
+    }),
+
   resendOtp: (body: ResendOtpInput) =>
-    api.request<Omit<RegisterResponse, "email"> & { email?: string }>("/auth/resend-otp", { method: "POST", body, auth: false }),
+    api.request<Omit<RegisterResponse, "email"> & { email?: string }>(
+      "/auth/resend-otp",
+      {
+        method: "POST",
+        body,
+        auth: false,
+      },
+    ),
+
   forgotPassword: (body: ForgotPasswordInput) =>
-    api.request<RegisterResponse>("/auth/forgot-password", { method: "POST", body, auth: false }),
-  resetPassword: (body: ResetPasswordInput) => api.request<void>("/auth/reset-password", { method: "POST", body, auth: false }),
-  login: (body: LoginInput) => api.request<AuthResponse>("/auth/login", { method: "POST", body, auth: false }),
-  logout: () => api.request<void>("/auth/logout", { method: "POST", auth: false }),
+    api.request<RegisterResponse>("/auth/forgot-password", {
+      method: "POST",
+      body,
+      auth: false,
+    }),
+
+  resetPassword: (body: ResetPasswordInput) =>
+    api.request<void>("/auth/reset-password", {
+      method: "POST",
+      body,
+      auth: false,
+    }),
+
+  login: (body: LoginInput) =>
+    api.request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body,
+      auth: false,
+    }),
+
+  // Bổ sung nghiệp vụ đăng nhập Google từ HEAD
+  google: (idToken: string) =>
+    api.request<AuthResponse>("/auth/google", {
+      method: "POST",
+      body: { idToken },
+      auth: false,
+    }),
+
+  logout: () =>
+    api.request<void>("/auth/logout", {
+      method: "POST",
+      auth: false,
+    }),
 };
 
 export const userApi = {

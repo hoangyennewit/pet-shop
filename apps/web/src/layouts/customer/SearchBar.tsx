@@ -12,7 +12,7 @@ export function SearchBar({ onSearched }: { onSearched?: () => void }) {
     event.preventDefault();
     const q = query.trim();
     if (!q) return;
-    router.push(`/products?q=${encodeURIComponent(q)}`);
+    router.push(`/shop?q=${encodeURIComponent(q)}`);
     onSearched?.();
   }
 

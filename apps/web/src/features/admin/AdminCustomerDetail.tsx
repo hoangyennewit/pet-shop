@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Pagination } from "@/components/ui/Pagination";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { StatusBadge } from "@/features/order/status";
 import { adminApi } from "@/lib/api/endpoints";
@@ -12,7 +11,7 @@ import { errorMessage } from "@/lib/errors";
 import { formatDate, formatVND } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { ActiveBadge, CustomerStatusButton } from "./CustomerStatusButton";
-
+import { Pagination } from "@/components/ui/Pagination";
 export function AdminCustomerDetail({ id }: { id: string }) {
   const [page, setPage] = useState(1);
   const cust = useAsync((signal) => adminApi.customer(id, { signal }), id);

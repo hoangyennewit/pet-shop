@@ -35,8 +35,7 @@ export class PostgresSearchEngine {
       query.limit,
     ];
 
-    const result = await this.dataSource.query(
-      `
+    const candidateSql = `
       WITH q AS (
         SELECT
           $1::text AS query_norm,
@@ -102,32 +101,20 @@ export class PostgresSearchEngine {
           AND ($8::numeric IS NULL OR d.max_price >= $8)
           AND ($9::numeric IS NULL OR d.min_price <= $9)
           AND ($10::boolean IS NULL OR d.in_stock = $10)
-      )
-      SELECT *
-      FROM candidates
-      WHERE score > 0
-      ORDER BY
-        score DESC,
-        sold_count DESC,
-        avg_rating DESC
-      OFFSET $12
-      LIMIT $13
-      `,
-      params,
-    );
-
+      ), ranked AS (
+        SELECT DISTINCT ON (product_id) * FROM candidates
+        WHERE score > 0
+        ORDER BY product_id, score DESC
+      )`;
+    const sort = query.sortBy === 'price_asc' ? 'min_price ASC, score DESC' :
+      query.sortBy === 'price_desc' ? 'max_price DESC, score DESC' :
+      query.sortBy === 'popular' ? 'sold_count DESC, score DESC' :
+      query.sortBy === 'newest' ? 'created_at DESC, score DESC' :
+      'score DESC, sold_count DESC, avg_rating DESC';
+    const result = await this.dataSource.query(
+      `${candidateSql} SELECT * FROM ranked ORDER BY ${sort}, product_id OFFSET $12 LIMIT $13`, params);
     const countResult = await this.dataSource.query(
-      `
-      SELECT COUNT(*)::int AS total
-      FROM product_search_docs d
-      WHERE
-        d.search_text LIKE '%' || search_normalize($1) || '%'
-        OR d.search_text % search_normalize($1)
-        OR d.name_norm LIKE '%' || search_normalize($1) || '%'
-        OR d.category_norm LIKE '%' || search_normalize($1) || '%'
-      `,
-      [normalizedQuery],
-    );
+      `${candidateSql} SELECT COUNT(*)::int AS total FROM ranked`, params.slice(0,11));
 
     const items: SearchProductItem[] = result.map((row: any) => ({
       productId: row.product_id,

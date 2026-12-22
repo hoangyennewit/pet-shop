@@ -12,10 +12,12 @@ import { useAsync, usePolling } from "@/lib/use-async";
 
 const COLORS: Record<OrderStatus, string> = {
   pending: "#f59e0b",
+  confirmed: "#0ea5e9",
   processing: "#3b82f6",
   shipping: "#ff6f0a",
   delivered: "#10b981",
   cancelled: "#9ca3af",
+  refunded: "#8b5cf6",
 };
 
 export function AdminDashboard() {

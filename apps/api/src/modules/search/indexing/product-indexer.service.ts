@@ -8,16 +8,16 @@ export class ProductIndexerService {
   constructor(private readonly dataSource: DataSource) {}
 
   async refresh(): Promise<void> {
-    this.logger.log('Refreshing product_search_docs...');
+    this.logger.log('Đang cập nhật thống kê cho live search views...');
 
     await this.dataSource.query(`
-      REFRESH MATERIALIZED VIEW CONCURRENTLY product_search_docs
+      ANALYZE products, product_variants, categories, product_pet_types
     `);
 
-    this.logger.log('Refreshing search_vocabulary...');
+    this.logger.log('Đang cập nhật thống kê từ đồng nghĩa...');
 
     await this.dataSource.query(`
-      REFRESH MATERIALIZED VIEW search_vocabulary
+      ANALYZE search_synonyms
     `);
 
     this.logger.log('Search indexes refreshed successfully.');

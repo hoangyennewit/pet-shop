@@ -19,6 +19,7 @@ import { TrackingTimeline } from "./TrackingTimeline";
 export const PAYMENT_LABEL: Record<(typeof PAYMENT_METHODS)[number], string> = {
   bank_transfer: "Chuyển khoản",
   cod: "Thanh toán khi nhận hàng",
+  zalopay: "ZaloPay",
 };
 
 export function OrderDetail({ id }: { id: string }) {

@@ -138,7 +138,7 @@ export class ZaloPayService {
   // ---------------------------------------------------------------------------
   private async findOwnedPayment(orderId: string, actor: OrderActor) {
     const payment = await this.repo.findLatestByOrderId(this.dataSource.manager, orderId);
-    if (!payment || (actor.role === 'CUSTOMER' && payment.userId !== actor.id)) {
+    if (!payment || (!['admin', 'staff'].includes(actor.role) && payment.userId !== actor.id)) {
       throw new NotFoundException('Không tìm thấy thông tin thanh toán');
     }
     if (payment.method !== PaymentMethod.ZALOPAY) {

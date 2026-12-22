@@ -7,6 +7,7 @@ import { AppError, badRequest, conflict, notFound } from '../../common/errors.js
 import { escapeLike, paginated } from '../../common/utils/pagination.js';
 import { slugify } from '../../common/utils/slug.js';
 import { Category, OrderItem, Product, ProductVariant } from '../../database/entities.js';
+import { syncCatalogDimensions, syncVariantInventory } from '../../database/catalog-sync.js';
 import { toProductDto } from './catalog.service.js';
 
 type CreateParsed = z.infer<typeof createProductSchema>;
@@ -79,6 +80,9 @@ export class ProductAdminService {
             position,
           })),
         );
+        await syncCatalogDimensions(em, product.id);
+        const variants = await em.find(ProductVariant, { where: { productId: product.id }, order: { id: 'ASC' } });
+        for (const v of variants) await syncVariantInventory(em, v.id);
         return product.id;
       });
       return this.get(id);
@@ -99,6 +103,7 @@ export class ProductAdminService {
         // slug giữ nguyên khi đổi tên để không làm hỏng liên kết đã chia sẻ.
         if (Object.keys(fields).length) await repo.update({ id }, { ...fields });
         if (variants) await this.syncVariants(em, id, input.type ?? product.type, variants);
+        if (input.brand !== undefined || input.species !== undefined) await syncCatalogDimensions(em, id);
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw conflict('PRODUCT_CONFLICT', 'Tên phân loại bị trùng');
@@ -131,7 +136,12 @@ export class ProductAdminService {
     }
     const keep = new Set(input.flatMap((v) => (v.id ? [v.id] : [])));
     const drop = existing.filter((v) => !keep.has(v.id)).map((v) => v.id);
-    if (drop.length) await repo.delete({ id: In(drop) });
+    if (drop.length) {
+      // Existing order snapshots must keep their variant links (including reservations).
+      const used = await em.getRepository(OrderItem).count({ where: { variantId: In(drop) } });
+      if (used) throw conflict('VARIANT_HAS_ORDERS', 'Không thể xóa phân loại đã có đơn hàng');
+      await repo.delete({ id: In(drop) });
+    }
     for (const [position, v] of input.entries()) {
       const stock = type === 'service' ? (v.stock ?? null) : (v.stock ?? 0);
       if (v.id) {
@@ -140,6 +150,8 @@ export class ProductAdminService {
         await repo.insert({ productId, label: v.label, price: v.price, oldPrice: v.oldPrice ?? null, stock, position });
       }
     }
+    const variants = await repo.find({ where: { productId }, order: { id: 'ASC' } });
+    for (const v of variants) await syncVariantInventory(em, v.id);
   }
 
   private async uniqueSlug(em: EntityManager, name: string): Promise<string> {

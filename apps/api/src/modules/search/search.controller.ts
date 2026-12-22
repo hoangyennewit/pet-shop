@@ -5,6 +5,7 @@ import {
   Req,
 } from '@nestjs/common';
 
+import { Public } from '../../common/auth.js';
 import { SearchService } from './search.service.js';
 import { SearchProductsQueryDto } from './dto/search-products.query.dto.js';
 import { SuggestQueryDto } from './dto/suggest.query.dto.js';
@@ -15,6 +16,7 @@ export class SearchController {
     private readonly searchService: SearchService,
   ) {}
 
+  @Public()
   @Get('products')
   async searchProducts(
     @Query() query: SearchProductsQueryDto,
@@ -42,6 +44,7 @@ export class SearchController {
     );
   }
 
+  @Public()
   @Get('suggest')
   async suggest(@Query() query: SuggestQueryDto) {
     return {

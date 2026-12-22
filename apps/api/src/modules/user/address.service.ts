@@ -31,6 +31,7 @@ export class AddressService {
   /** Địa chỉ đầu tiên luôn là mặc định; đặt mặc định mới sẽ bỏ mặc định cũ (trong một transaction). */
   async create(userId: string, input: AddressParsed): Promise<AddressDto> {
     return this.ds.transaction(async (em) => {
+      await em.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
       const repo = em.getRepository(Address);
       // Khóa các dòng của người dùng để hai request song song không vượt quá giới hạn.
       const existing = await repo.find({ where: { userId }, lock: { mode: 'pessimistic_write' } });
@@ -57,13 +58,17 @@ export class AddressService {
 
   async update(userId: string, id: string, input: UpdateAddressInput): Promise<AddressDto> {
     return this.ds.transaction(async (em) => {
+      await em.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
       const repo = em.getRepository(Address);
       const addr = await repo.findOne({ where: { id, userId }, lock: { mode: 'pessimistic_write' } });
       if (!addr) throw notFound('ADDRESS_NOT_FOUND', 'Không tìm thấy địa chỉ');
       if (input.label !== undefined) addr.label = input.label;
       if (input.name !== undefined) addr.name = input.name;
       if (input.phone !== undefined) addr.phone = input.phone;
-      if (input.address !== undefined) addr.address = input.address;
+      if (input.address !== undefined) {
+        addr.address = input.address;
+        addr.street = ''; addr.province = ''; addr.district = ''; addr.ward = '';
+      }
       if (input.lat !== undefined) addr.lat = input.lat;
       if (input.lng !== undefined) addr.lng = input.lng;
       if (input.isDefault === true && !addr.isDefault) {
@@ -82,6 +87,7 @@ export class AddressService {
   /** Xóa địa chỉ mặc định thì địa chỉ mới nhất còn lại được thăng làm mặc định. */
   async remove(userId: string, id: string): Promise<void> {
     await this.ds.transaction(async (em) => {
+      await em.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
       const repo = em.getRepository(Address);
       const addr = await repo.findOne({ where: { id, userId }, lock: { mode: 'pessimistic_write' } });
       if (!addr) throw notFound('ADDRESS_NOT_FOUND', 'Không tìm thấy địa chỉ');

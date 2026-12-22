@@ -21,13 +21,13 @@ export class CatalogRepository {
     return this.dataSource.manager.query<CatalogRow[]>(
       `SELECT c.id::text AS id, c.name, c.parent_id::text AS "parentId",
               parent.name AS "parentName", c.slug,
-              c.sort_order AS "displayOrder",
+              c.position AS "displayOrder",
               CASE WHEN c.is_active THEN 'ACTIVE' ELSE 'HIDDEN' END AS status,
-              (SELECT count(*)::int FROM products p WHERE p.category_id = c.id) AS "itemCount",
-              ''::text AS description
+              (SELECT count(*)::int FROM products p WHERE p."categoryId" = c.id) AS "itemCount",
+              c.description AS description
          FROM categories c
          LEFT JOIN categories parent ON parent.id = c.parent_id
-        ORDER BY c.sort_order, c.name`,
+        ORDER BY c.position, c.name`,
     );
   }
 

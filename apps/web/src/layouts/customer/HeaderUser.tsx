@@ -13,7 +13,7 @@ export function HeaderUser() {
   return (
     <div className="flex items-center gap-1.5">
       <Link
-        href="/auth/login"
+        href="/login"
         className="rounded-lg px-3 py-2 text-sm font-semibold text-neutral-700 hover:bg-orange-50"
       >
         Đăng nhập

@@ -1,17 +1,27 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LoginForm } from "@/features/auth/LoginForm";
 
-export const metadata = { title: "Đăng nhập | PawJoy" };
+export const metadata: Metadata = {
+  title: "Đăng nhập | PawJoy",
+};
 
 export default function LoginPage(props: PageProps<"/login">) {
   return (
-    <Suspense>
+    <Suspense fallback={<div>Đang tải...</div>}>
       <LoginContent searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
-async function LoginContent({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
+async function LoginContent({
+  searchParams,
+}: Pick<PageProps<"/login">, "searchParams">) {
   const { next } = await searchParams;
-  return <LoginForm next={typeof next === "string" ? next : undefined} />;
+
+  return (
+    <LoginForm
+      next={typeof next === "string" ? next : undefined}
+    />
+  );
 }

@@ -15,30 +15,30 @@ async function get<T>(path: string, query?: Record<string, string | number | und
 }
 
 export async function getCategories(): Promise<CategoryDto[]> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("catalog");
+  // "use cache";
+  // cacheLife("minutes");
+  // cacheTag("catalog");
   return (await get<CategoryDto[]>("/categories")) ?? [];
 }
 
 export async function getProducts(query: ProductQuery): Promise<Paginated<ProductDto>> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("catalog");
+  // "use cache";
+  // cacheLife("minutes");
+  // cacheTag("catalog");
   const res = await get<Paginated<ProductDto>>("/products", { ...query });
   return res ?? { items: [], page: 1, pageSize: query.pageSize ?? 12, total: 0, totalPages: 0 };
 }
 
 export async function getProduct(slug: string): Promise<ProductDto | null> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("catalog");
+  // "use cache";
+  // cacheLife("minutes");
+  // cacheTag("catalog");
   return get<ProductDto>(`/products/${encodeURIComponent(slug)}`);
 }
 
 export async function getRelated(slug: string): Promise<ProductDto[]> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag("catalog");
+  // "use cache";
+  // cacheLife("minutes");
+  // cacheTag("catalog");
   return (await get<ProductDto[]>(`/products/${encodeURIComponent(slug)}/related`)) ?? [];
 }

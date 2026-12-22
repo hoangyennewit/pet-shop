@@ -27,6 +27,9 @@ export function CustomerLayout({ children }: { children: ReactNode }) {
       <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {children}
       </main>
+      <footer className="border-t border-orange-100 bg-white py-6 text-center text-xs text-neutral-500">
+        © PawJoy — Cửa hàng thú cưng
+      </footer>
     </div>
   );
 }

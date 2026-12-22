@@ -15,6 +15,7 @@ export class UserAddressService {
   /** Có địa chỉ mặc định thì cập nhật, chưa có thì tạo mới. */
   upsertDefault(userId: string, dto: UpsertDefaultAddressDto): Promise<UserAddress> {
     return this.dataSource.transaction(async (em) => {
+      await em.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
       const existingId = await this.repo.lockDefaultId(em, userId);
       if (existingId) await this.repo.updateAddress(em, existingId, dto);
       else await this.repo.insertDefault(em, userId, dto);

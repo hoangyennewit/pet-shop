@@ -11,7 +11,7 @@ export interface ProductRow {
   usageNeedGroups: string[] | null;
   price: number;
   originalPrice: number | null;
-  stock: number;
+  stock: number | null;
   status: 'ACTIVE' | 'HIDDEN' | 'DRAFT';
   image: string | null;
   variantLabel: string;

@@ -4,6 +4,7 @@ import { CustomerNav } from './CustomerNav';
 import { HeaderUser } from './HeaderUser';
 import { MobileNav } from './MobileNav';
 import { SearchBar } from './SearchBar';
+import { NotificationBell } from '@/features/notification/NotificationBell';
 
 export function CustomerHeader() {
   return (
@@ -21,6 +22,7 @@ export function CustomerHeader() {
         </div>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <NotificationBell />
           <CartButton />
           <HeaderUser />
         </div>

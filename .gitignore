@@ -7,4 +7,5 @@ coverage
 .env.*
 !.env.example
 *.log
-.DS_Store*.tsbuildinfo
+.DS_Store
+*.tsbuildinfo

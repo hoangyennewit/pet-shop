@@ -14,35 +14,35 @@ export class ProductRepository {
               p.name,
               c.name AS category,
               c.slug AS "categorySlug",
-              b.name AS brand,
-              pets.slugs AS "petTypeSlugs",
+              COALESCE(b.name, NULLIF(p.brand, '')) AS brand,
+              COALESCE(pets.slugs, ARRAY[CASE p.species WHEN 'dog' THEN 'cho' WHEN 'cat' THEN 'meo' ELSE p.species END]) AS "petTypeSlugs",
               ages.slugs AS "ageStageSlugs",
               needs.groups AS "usageNeedGroups",
               selected_variant.price::float8 AS price,
               CASE
-                WHEN selected_variant.compare_at_price > selected_variant.price
-                THEN selected_variant.compare_at_price::float8
+                WHEN selected_variant.old_price > selected_variant.price
+                THEN selected_variant.old_price::float8
                 ELSE NULL
               END AS "originalPrice",
               selected_variant.stock,
-              selected_image.url AS image,
-              selected_variant.variant_name AS "variantLabel",
+              COALESCE(selected_image.url, p.images ->> 0) AS image,
+              selected_variant.variant_label AS "variantLabel",
               p.status::text AS status
          FROM products p
-         JOIN categories c ON c.id = p.category_id AND c.is_active = TRUE
+         JOIN categories c ON c.id = p."categoryId" AND c.is_active = TRUE
          LEFT JOIN brands b ON b.id = p.brand_id
          JOIN LATERAL (
-           SELECT v.id, v.sku, v.variant_name, v.price, v.compare_at_price,
-                  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::int AS stock
+           SELECT v.id, v.sku, v.label AS variant_label, v.price, v."oldPrice" AS old_price,
+                  v.stock AS stock
              FROM product_variants v
              LEFT JOIN inventories i ON i.variant_id = v.id
-            WHERE v.product_id = p.id AND v.is_active = TRUE
-            ORDER BY (COALESCE(i.quantity_on_hand - i.quantity_reserved, 0) > 0) DESC,
+            WHERE v."productId" = p.id AND v.active = TRUE
+            ORDER BY (v.stock IS NULL OR v.stock > 0) DESC,
                      v.price, v.created_at
             LIMIT 1
          ) selected_variant ON TRUE
          LEFT JOIN LATERAL (
-           SELECT array_agg(pt.slug ORDER BY pt.sort_order) AS slugs
+           SELECT array_agg(pt.slug::text ORDER BY pt.sort_order) AS slugs
              FROM product_pet_types ppt
              JOIN pet_types pt ON pt.id = ppt.pet_type_id
             WHERE ppt.product_id = p.id
@@ -67,7 +67,7 @@ export class ProductRepository {
             LIMIT 1
          ) selected_image ON TRUE
         WHERE ($1::boolean OR p.status = 'ACTIVE')
-        ORDER BY p.sold_count DESC, p.avg_rating DESC, p.created_at DESC`,
+        ORDER BY p."soldCount" DESC, p.avg_rating DESC, p."createdAt" DESC`,
       [includeHidden],
     );
   }

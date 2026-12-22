@@ -93,8 +93,15 @@ export class AdminController {
   }
 
   @Patch('orders/:id/status')
-  updateStatus(@Param('id', zod(uuid)) id: string, @Body(zod(updateOrderStatusSchema)) body: UpdateOrderStatusInput) {
-    return this.orders.adminUpdateStatus(id, body);
+  updateStatus(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', zod(uuid)) id: string,
+    @Body(zod(updateOrderStatusSchema)) body: UpdateOrderStatusInput,
+  ) {
+    return this.orders.adminUpdateStatus(id, body, {
+      id: admin.id,
+      role: admin.role,
+    });
   }
 
   @Post('orders/:id/location')

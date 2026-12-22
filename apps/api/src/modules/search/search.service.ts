@@ -56,7 +56,7 @@ export class SearchService {
       userId,
     );
 
-    if (result.total === 0) {
+    if (result.total === 0 && !query.categoryId && !query.categorySlug && !query.brandId && !query.brandSlug && !query.petTypeId && !query.petTypeSlug && query.minPrice == null && query.maxPrice == null && query.inStock == null) {
       const fallback = await this.findCategoryFallback(query, normalized);
 
       if (fallback.length > 0) {
@@ -134,13 +134,13 @@ export class SearchService {
         UNION ALL
 
         SELECT
-          p.category_id,
+          p."categoryId",
           SUM(oi.quantity) * 5 AS weight
         FROM orders o
-        JOIN order_items oi ON oi.order_id = o.id
-        JOIN products p ON p.id = oi.product_id
-        WHERE o.user_id = $1
-        GROUP BY p.category_id
+        JOIN order_items oi ON oi."orderId" = o.id
+        JOIN products p ON p.slug = oi."productSlug"
+        WHERE o."userId" = $1 AND o.status = 'delivered'
+        GROUP BY p."categoryId"
       ),
       ranked_interests AS (
         SELECT category_id, SUM(weight) AS score

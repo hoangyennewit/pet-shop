@@ -8,7 +8,7 @@ export interface CheckoutItemRow {
   unitPrice: number;
   quantity: number;
   /** Số lượng còn có thể bán (tồn thực trừ phần đang giữ). */
-  available: number;
+  available: number | null;
   /** false nếu sản phẩm hoặc biến thể đã ngừng bán. */
   purchasable: boolean;
 }

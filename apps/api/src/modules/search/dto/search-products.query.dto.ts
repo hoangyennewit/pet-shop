@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 export class SearchProductsQueryDto {
   @IsString()
@@ -67,7 +67,7 @@ export class SearchProductsQueryDto {
   maxPrice?: number;
 
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }) => value === "true" || value === true ? true : value === "false" || value === false ? false : value)
   @IsBoolean()
   inStock?: boolean;
 
