@@ -21,6 +21,13 @@ export async function getCategories(): Promise<CategoryDto[]> {
   return (await get<CategoryDto[]>("/categories")) ?? [];
 }
 
+export async function getFacets(): Promise<{ brands: string[]; ageStages: string[]; usageNeeds: string[] }> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("catalog");
+  return (await get<{ brands: string[]; ageStages: string[]; usageNeeds: string[] }>("/catalog/facets")) ?? { brands: [], ageStages: [], usageNeeds: [] };
+}
+
 export async function getProducts(query: ProductQuery): Promise<Paginated<ProductDto>> {
   "use cache";
   cacheLife("minutes");

@@ -1,12 +1,12 @@
 import { RequireAuth } from "@/features/auth/RequireAuth";
-import { StaffInbox } from "@/features/support/StaffInbox";
+import { StaffDesk } from "@/features/support/StaffDesk";
 
-export const metadata = { title: "Tư vấn khách hàng | PawJoy" };
+export const metadata = { title: "Bàn làm việc nhân viên | PawJoy" };
 
 export default function StaffPage() {
   return (
     <RequireAuth role={["staff", "admin"]}>
-      <StaffInbox />
+      <StaffDesk />
     </RequireAuth>
   );
 }

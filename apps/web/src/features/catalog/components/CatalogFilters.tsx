@@ -3,9 +3,11 @@
 import type { CategoryDto } from "@pet-shop/shared";
 import { useRouter } from "next/navigation";
 import { Select } from "@/components/ui/Input";
-import { buildShopUrl, SORT_OPTIONS, SPECIES_INFO, TYPE_OPTIONS, type ShopFilters } from "../lib";
+import { buildShopUrl, PRICE_RANGES, SORT_OPTIONS, SPECIES_INFO, TYPE_OPTIONS, type ShopFilters } from "../lib";
 
-export function CatalogFilters({ categories, current }: { categories: CategoryDto[]; current: ShopFilters }) {
+type Facets = { brands: string[]; ageStages: string[]; usageNeeds: string[] };
+
+export function CatalogFilters({ categories, facets, current }: { categories: CategoryDto[]; facets: Facets; current: ShopFilters }) {
   const router = useRouter();
   const go = (patch: Partial<ShopFilters>) => router.push(buildShopUrl({ ...current, ...patch }));
   const chip = (active: boolean) =>
@@ -41,6 +43,36 @@ export function CatalogFilters({ categories, current }: { categories: CategoryDt
             <option key={t.value} value={t.value}>{t.label}</option>
           ))}
         </Select>
+        <Select
+          label="Khoảng giá"
+          value={PRICE_RANGES.find((r) => r.minPrice === current.minPrice && r.maxPrice === current.maxPrice)?.value ?? ""}
+          onChange={(e) => {
+            const range = PRICE_RANGES.find((r) => r.value === e.target.value);
+            go({ minPrice: range?.minPrice, maxPrice: range?.maxPrice });
+          }}
+        >
+          {PRICE_RANGES.map((r) => (
+            <option key={r.value} value={r.value}>{r.label}</option>
+          ))}
+        </Select>
+        {(
+          [
+            ["brand", "Thương hiệu", facets.brands],
+            ["ageStage", "Độ tuổi", facets.ageStages],
+            ["usageNeed", "Nhu cầu", facets.usageNeeds],
+          ] as const
+        ).map(([key, label, options]) => (
+          <Select key={key} label={label} value={current[key] ?? ""} onChange={(e) => go({ [key]: e.target.value || undefined })}>
+            <option value="">Tất cả</option>
+            {options.map((o) => (
+              <option key={o} value={o}>{o}</option>
+            ))}
+          </Select>
+        ))}
+        <label className="flex items-center gap-2 py-2.5 text-sm">
+          <input type="checkbox" className="accent-[#ff6f0a]" checked={current.inStock === "true"} onChange={(e) => go({ inStock: e.target.checked ? "true" : undefined })} />
+          Còn hàng
+        </label>
         <Select label="Sắp xếp" value={current.sort ?? "newest"} onChange={(e) => go({ sort: e.target.value })}>
           {SORT_OPTIONS.map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>

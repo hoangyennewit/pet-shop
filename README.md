@@ -18,6 +18,8 @@ docker compose --profile app up -d --build
 
 Web: http://localhost:3000 — API: http://localhost:3001/api/v1 — Thư OTP: http://localhost:8025. Database được tạo và nạp dữ liệu mẫu tự động.
 
+Đổi cấu trúc database: sửa entity **và** thêm migration; test e2e sẽ báo lỗi nếu hai bên lệch nhau. CI chạy trên Linux, Windows, macOS và dựng Docker trên x64, ARM.
+
 ## Yêu cầu
 
 - Node.js ≥ 24 (đã thử với 24.8)

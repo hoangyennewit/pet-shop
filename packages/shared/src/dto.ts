@@ -1,3 +1,4 @@
+import type { Carrier, ShippingZoneId } from "./pricing.js";
 import type { OrderStatus, PaymentMethod, PaymentStatus, ProductType, Role, Species } from "./enums.js";
 
 export interface Paginated<T> {
@@ -46,6 +47,8 @@ export interface CategoryDto {
   name: string;
   emoji: string;
   description: string;
+  parentId: string | null;
+  active: boolean;
 }
 
 export interface ProductVariantDto {
@@ -70,6 +73,8 @@ export interface ProductDto {
   type: ProductType;
   species: Species;
   category: CategoryDto;
+  ageStage: string | null;
+  usageNeed: string | null;
   emoji: string;
   /** Danh sách URL ảnh; rỗng thì giao diện dùng emoji. */
   images: string[];
@@ -112,6 +117,8 @@ export interface OrderDto {
   paymentStatus: PaymentStatus;
   discount: number;
   voucherCode: string | null;
+  shippingZone: ShippingZoneId | null;
+  carrier: Carrier;
   note: string | null;
   items: OrderItemDto[];
   subtotal: number;

@@ -57,6 +57,12 @@ export class AdminController {
     await this.products.remove(id);
   }
 
+  @Post('orders/:id/refunded')
+  @HttpCode(200)
+  markRefunded(@Param('id', zod(uuid)) id: string) {
+    return this.orders.markRefunded(id);
+  }
+
   @Get('customers')
   listCustomers(@Query(zod(customerQuerySchema)) q: z.infer<typeof customerQuerySchema>) {
     return this.customers.list(q.q, q.page, q.pageSize);

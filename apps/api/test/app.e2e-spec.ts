@@ -114,6 +114,8 @@ describe('PawJoy API (e2e)', () => {
     const ok = await http().get('/api/v1/health').set('Origin', 'http://localhost:3000');
     expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:3000');
     expect(ok.headers['access-control-allow-credentials']).toBe('true');
+    const preflight = await http().options('/api/v1/cart').set('Origin', 'http://localhost:3000').set('Access-Control-Request-Method', 'PUT');
+    expect(preflight.headers['access-control-allow-methods']).toContain('PUT');
     const other = await http().get('/api/v1/health').set('Origin', 'http://evil.example');
     // Origin lạ không bao giờ được phản chiếu lại: trình duyệt sẽ chặn vì khác WEB_ORIGIN.
     expect(other.headers['access-control-allow-origin']).not.toBe('http://evil.example');
@@ -571,6 +573,88 @@ describe('PawJoy API (e2e)', () => {
     await http().delete(`/api/v1/admin/categories/${c.id}`).set(auth(adminToken)).expect(204);
     const [used] = await ds.query(`SELECT "categoryId" AS id FROM products LIMIT 1`);
     await http().delete(`/api/v1/admin/categories/${used.id}`).set(auth(adminToken)).expect(409);
+  });
+
+  it('schema do migration tạo ra khớp hoàn toàn với entity', async () => {
+    const diff = await ds.driver.createSchemaBuilder().log();
+    expect(diff.upQueries.map((q) => q.query)).toEqual([]);
+  });
+
+  it('giỏ hàng theo tài khoản + phí theo khu vực, giao nhanh + nhật ký kho', async () => {
+    const t = (await http().post('/api/v1/auth/login').send({ email, password: 'Reset@12345678' }).expect(200)).body.accessToken as string;
+    await http().get('/api/v1/cart').expect(401);
+    const gone = '00000000-0000-4000-8000-000000000000';
+    const put = await http().put('/api/v1/cart').set(auth(t))
+      .send({ items: [{ variantId, quantity: 2 }, { variantId: gone, quantity: 1, selected: false }] }).expect(200);
+    expect(put.body.items).toEqual([{ variantId, productSlug: 'hat-test', quantity: 2, selected: true }]);
+    expect((await http().get('/api/v1/cart').set(auth(t)).expect(200)).body.items).toHaveLength(1);
+
+    await ds.query('UPDATE product_variants SET stock = 5 WHERE id = $1', [variantId]);
+    const order = (await http().post('/api/v1/orders').set(auth(t))
+      .send({ ...orderBody(1), shippingZone: 'other-province', carrier: 'express' }).expect(201)).body as OrderDto;
+    expect(order).toMatchObject({ shippingZone: 'other-province', carrier: 'express', shippingFee: 55000, total: 155000 });
+    await http().post(`/api/v1/orders/${order.id}/cancel`).set(auth(t)).expect(200);
+    const logs = await ds.query('SELECT change FROM inventory_logs WHERE "orderId" = $1 ORDER BY id', [order.id]);
+    expect(logs.map((l: { change: number }) => l.change)).toEqual([-1, 1]);
+  });
+
+  it('nhân viên xử lý đơn; admin ghi nhận hoàn tiền; khách không được', async () => {
+    const t = (await http().post('/api/v1/auth/login').send({ email, password: 'Reset@12345678' }).expect(200)).body.accessToken as string;
+    await ds.query(
+      `INSERT INTO users (email, "fullName", "passwordHash", role, "emailVerified") VALUES ('staff.e2e@example.com', 'Nhân viên', $1, 'staff', true)`,
+      [await hashPassword('Staff@12345')],
+    );
+    const staff = (await http().post('/api/v1/auth/login').send({ email: 'staff.e2e@example.com', password: 'Staff@12345' }).expect(200)).body.accessToken as string;
+    await ds.query('UPDATE product_variants SET stock = 5 WHERE id = $1', [variantId]);
+    const id = ((await http().post('/api/v1/orders').set(auth(t)).send(orderBody(1)).expect(201)).body as OrderDto).id;
+    await http().get('/api/v1/staff/orders').set(auth(t)).expect(403);
+    await http().get('/api/v1/admin/stats').set(auth(staff)).expect(403);
+    await http().get(`/api/v1/staff/orders/${id}`).set(auth(staff)).expect(200);
+    await http().patch(`/api/v1/staff/orders/${id}/status`).set(auth(staff)).send({ status: 'processing' }).expect(200);
+    await http().post(`/api/v1/admin/orders/${id}/refunded`).set(auth(adminToken)).expect(409);
+    await ds.query(`UPDATE orders SET "paymentStatus" = 'refund_pending' WHERE id = $1`, [id]);
+    await http().post(`/api/v1/admin/orders/${id}/refunded`).set(auth(staff)).expect(403);
+    await http().post(`/api/v1/admin/orders/${id}/refunded`).set(auth(adminToken)).expect(200)
+      .expect((r) => expect(r.body.paymentStatus).toBe('refunded'));
+  });
+
+  it('lọc, gõ sai, từ đồng nghĩa, thuộc tính sản phẩm, danh mục ẩn, gợi ý cá nhân', async () => {
+    const t = (await http().post('/api/v1/auth/login').send({ email, password: 'Reset@12345678' }).expect(200)).body.accessToken as string;
+    const slugs = async (qs: string) => (await http().get(`/api/v1/products?${qs}`).expect(200)).body.items.map((p: { slug: string }) => p.slug);
+    await ds.query('UPDATE product_variants SET stock = 5 WHERE id = $1', [variantId]);
+    expect(await slugs('brand=test&minPrice=50000&maxPrice=150000&inStock=true&sort=popular')).toContain('hat-test');
+    expect(await slugs('maxPrice=1000')).toEqual([]);
+    expect(await slugs('q=nghiemm')).toContain('hat-test');
+    expect(await slugs('q=dog food')).toContain('hat-test');
+
+    const age = (await http().post('/api/v1/admin/terms').set(auth(adminToken)).send({ kind: 'ageStage', name: 'Sơ sinh' }).expect(201)).body;
+    const [{ id: productId, categoryId }] = await ds.query(`SELECT id, "categoryId" FROM products WHERE slug = 'hat-test'`);
+    await http().patch(`/api/v1/admin/products/${productId}`).set(auth(adminToken)).send({ ageStage: 'Sơ sinh' }).expect(200);
+    await http().patch(`/api/v1/admin/terms/${age.id}`).set(auth(adminToken)).send({ name: 'Con non' }).expect(200);
+    expect(await slugs('ageStage=Con non')).toEqual(['hat-test']);
+    await http().delete(`/api/v1/admin/terms/${age.id}`).set(auth(adminToken)).expect(409);
+    expect((await http().get('/api/v1/catalog/facets').expect(200)).body.ageStages).toContain('Con non');
+
+    const [prod2] = await ds.query(
+      `INSERT INTO products (slug, name, brand, type, species, "categoryId", emoji) VALUES ('pate-test', 'Pate thử', 'Test', 'product', 'dog', $1, '🥫') RETURNING id`,
+      [categoryId],
+    );
+    await ds.query(`INSERT INTO product_variants ("productId", label, price, stock) VALUES ($1, 'lon', 20000, 3)`, [prod2.id]);
+    await http().post('/api/v1/product-views/hat-test').set(auth(t)).expect(204);
+    const rec = (await http().get('/api/v1/recommendations').set(auth(t)).expect(200)).body as { slug: string }[];
+    expect(rec.map((p) => p.slug)).toContain('pate-test');
+    expect(rec.map((p) => p.slug)).not.toContain('hat-test');
+
+    const parent = (await http().post('/api/v1/admin/categories').set(auth(adminToken)).send({ name: 'Nhóm cha', emoji: '📁' }).expect(201)).body;
+    const cat = { name: 'Thức ăn', emoji: '🍖', parentId: parent.id };
+    await http().patch(`/api/v1/admin/categories/${categoryId}`).set(auth(adminToken)).send(cat).expect(200);
+    expect(await slugs('category=nhom-cha')).toContain('hat-test');
+    await http().patch(`/api/v1/admin/categories/${parent.id}`).set(auth(adminToken)).send({ name: 'Nhóm cha', emoji: '📁', active: false }).expect(200);
+    expect(await slugs('')).toEqual([]);
+    await http().get('/api/v1/products/hat-test').expect(404);
+    expect((await http().get('/api/v1/categories').expect(200)).body).toEqual([]);
+    expect((await http().get('/api/v1/admin/categories').set(auth(adminToken)).expect(200)).body).toHaveLength(2);
+    await http().patch(`/api/v1/admin/categories/${parent.id}`).set(auth(adminToken)).send({ name: 'Nhóm cha', emoji: '📁', active: true }).expect(200);
   });
 
   it('body quá lớn bị từ chối 413', async () => {

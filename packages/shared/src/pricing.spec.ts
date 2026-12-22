@@ -12,6 +12,13 @@ describe("pricing", () => {
     expect(calcOrderTotals(lines, { ...rule, type: "free_ship" }).discount).toBe(30_000);
     expect(calcOrderTotals(lines, { ...rule, type: "fixed", minOrderValue: 500_000 }).discount).toBe(0);
   });
+  it("phí theo khu vực và giao nhanh", () => {
+    const lines = [{ unitPrice: 600_000, quantity: 1 }];
+    expect(calcOrderTotals(lines, undefined, { shippingZone: "other-province" }).shippingFee).toBe(35_000);
+    expect(calcOrderTotals(lines, undefined, { shippingZone: "hcm-inner" }).shippingFee).toBe(0);
+    expect(calcOrderTotals(lines, undefined, { shippingZone: "hn-inner", carrier: "express" }).shippingFee).toBe(40_000);
+    expect(calcOrderTotals(lines, undefined, { carrier: "express" }).shippingFee).toBe(45_000);
+  });
   it("miễn phí ship từ 500k", () => {
     expect(calcOrderTotals([{ unitPrice: 250_000, quantity: 2 }]).shippingFee).toBe(0);
   });

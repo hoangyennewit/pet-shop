@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Cài đặt, build, test và e2e với PostgreSQL thật trên cả ba hệ điều hành.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g pnpm@12.21.0
+      - uses: ikalnytskyi/action-setup-postgres@v7
+        with:
+          username: petshop
+          password: petshop
+          database: petshop
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @pet-shop/shared build
+      - run: pnpm --filter @pet-shop/shared test
+      - run: pnpm --filter api build
+      - run: pnpm --filter api test
+      - run: pnpm --filter api test:e2e
+      - run: pnpm --filter web exec next typegen
+      - run: pnpm --filter web typecheck
+      - run: pnpm --filter web test
+      - run: pnpm --filter web build
+
+  # Đúng lệnh trong README: dựng cả bộ bằng Docker trên x64 và ARM (Apple Silicon).
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile app up -d --build
+      - run: curl --fail --retry 30 --retry-delay 3 --retry-all-errors http://localhost:3001/api/v1/health
+      - run: curl --fail --retry 30 --retry-delay 3 --retry-all-errors -o /dev/null http://localhost:3000/shop
+      - if: failure()
+        run: docker compose --profile app logs

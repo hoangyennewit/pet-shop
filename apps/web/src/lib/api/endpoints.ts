@@ -1,5 +1,9 @@
 import type {
   CategoryInput,
+  CartItemDto,
+  CartSyncInput,
+  CreateTermInput,
+  TermDto,
   AddressDto,
   AddressInput,
   AdminProductDto,
@@ -45,6 +49,12 @@ export type ProductQuery = {
   type?: string;
   q?: string;
   sort?: string;
+  brand?: string;
+  ageStage?: string;
+  usageNeed?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  inStock?: string;
   page?: number;
   pageSize?: number;
 };
@@ -85,6 +95,20 @@ export const catalogApi = {
   product: (slug: string, o?: Opt) => api.request<ProductDto>(`/products/${encodeURIComponent(slug)}`, { auth: false, ...o }),
 };
 
+export const facetApi = {
+  get: (o?: Opt) => api.request<{ brands: string[]; ageStages: string[]; usageNeeds: string[] }>("/catalog/facets", { auth: false, ...o }),
+};
+
+export const cartApi = {
+  get: () => api.request<{ items: CartItemDto[] }>("/cart"),
+  replace: (body: CartSyncInput) => api.request<{ items: CartItemDto[] }>("/cart", { method: "PUT", body }),
+};
+
+export const recommendationApi = {
+  list: (o?: Opt) => api.request<ProductDto[]>("/recommendations", o),
+  view: (slug: string) => api.request<void>(`/product-views/${encodeURIComponent(slug)}`, { method: "POST" }),
+};
+
 export const orderApi = {
   create: (body: CreateOrderInput) => api.request<OrderDto>("/orders", { method: "POST", body }),
   list: (query: { status?: OrderStatus; page?: number; pageSize?: number }, o?: Opt) =>
@@ -108,7 +132,25 @@ export type AdminStats = {
   byStatus: Record<OrderStatus, number>;
 };
 
+export const termAdminApi = {
+  list: (o?: Opt) => api.request<TermDto[]>("/admin/terms", o),
+  create: (body: CreateTermInput) => api.request<TermDto>("/admin/terms", { method: "POST", body }),
+  rename: (id: string, name: string) => api.request<TermDto>(`/admin/terms/${id}`, { method: "PATCH", body: { name } }),
+  remove: (id: string) => api.request<void>(`/admin/terms/${id}`, { method: "DELETE" }),
+};
+
+/** Xử lý đơn: admin và nhân viên có cùng bộ API, khác tiền tố. */
+export const orderDeskApi = (scope: "admin" | "staff") => ({
+  orders: (query: { status?: OrderStatus; q?: string; page?: number; pageSize?: number }, o?: Opt) =>
+    api.request<Paginated<OrderSummaryDto>>(`/${scope}/orders`, { query, ...o }),
+  order: (id: string, o?: Opt) => api.request<OrderDto>(`/${scope}/orders/${id}`, o),
+  updateStatus: (id: string, body: UpdateOrderStatusInput) => api.request<OrderDto>(`/${scope}/orders/${id}/status`, { method: "PATCH", body }),
+  updateLocation: (id: string, body: UpdateOrderLocationInput) =>
+    api.request<OrderDto>(`/${scope}/orders/${id}/location`, { method: "POST", body }),
+});
+
 export const categoryAdminApi = {
+  list: (o?: Opt) => api.request<CategoryDto[]>("/admin/categories", o),
   create: (body: CategoryInput) => api.request<CategoryDto>("/admin/categories", { method: "POST", body }),
   update: (id: string, body: CategoryInput) => api.request<CategoryDto>(`/admin/categories/${id}`, { method: "PATCH", body }),
   remove: (id: string) => api.request<void>(`/admin/categories/${id}`, { method: "DELETE" }),
@@ -136,6 +178,7 @@ export const adminApi = {
   createProduct: (body: CreateProductInput) => api.request<AdminProductDto>("/admin/products", { method: "POST", body }),
   updateProduct: (id: string, body: UpdateProductInput) =>
     api.request<AdminProductDto>(`/admin/products/${id}`, { method: "PATCH", body }),
+  markRefunded: (id: string) => api.request<OrderDto>(`/admin/orders/${id}/refunded`, { method: "POST" }),
   deleteProduct: (id: string) => api.request<void>(`/admin/products/${id}`, { method: "DELETE" }),
   updateLocation: (id: string, body: UpdateOrderLocationInput) =>
     api.request<OrderDto>(`/admin/orders/${id}/location`, { method: "POST", body }),

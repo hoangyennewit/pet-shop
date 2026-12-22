@@ -1,6 +1,6 @@
 "use client";
 
-import { nextStatuses, type LocationInput, type OrderDto, type OrderStatus } from "@pet-shop/shared";
+import { CARRIER_LABEL, nextStatuses, type LocationInput, type OrderDto, type OrderStatus } from "@pet-shop/shared";
 import { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -11,7 +11,7 @@ import { PAYMENT_LABEL } from "@/features/order/components/OrderDetail";
 import { TrackingPanel } from "@/features/order/components/TrackingPanel";
 import { TrackingTimeline } from "@/features/order/components/TrackingTimeline";
 import { StatusBadge } from "@/features/order/status";
-import { adminApi } from "@/lib/api/endpoints";
+import { adminApi, orderDeskApi } from "@/lib/api/endpoints";
 import { errorMessage } from "@/lib/errors";
 import { formatDateTime, formatVND } from "@/lib/format";
 import { useAsync, usePolling } from "@/lib/use-async";
@@ -21,6 +21,7 @@ const PAYMENT_STATUS_LABEL: Record<OrderDto["paymentStatus"], string> = {
   unpaid: "Chưa thanh toán",
   paid: "Đã thanh toán",
   refund_pending: "Cần hoàn tiền",
+  refunded: "Đã hoàn tiền",
 };
 
 const ACTION_LABEL: Partial<Record<OrderStatus, string>> = {
@@ -30,8 +31,9 @@ const ACTION_LABEL: Partial<Record<OrderStatus, string>> = {
   cancelled: "Từ chối / Hủy đơn",
 };
 
-export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const { data: order, error, setData, silentReload } = useAsync((signal) => adminApi.order(id, { signal }), id);
+export function AdminOrderDetail({ id, onChanged, scope = "admin" }: { id: string; onChanged: () => void; scope?: "admin" | "staff" }) {
+  const desk = orderDeskApi(scope);
+  const { data: order, error, setData, silentReload } = useAsync((signal) => desk.order(id, { signal }), id);
   usePolling(silentReload, 15_000, order?.status === "shipping");
   const [target, setTarget] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState("");
@@ -61,7 +63,7 @@ export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () 
   }
 
   const changeStatus = (status: OrderStatus, location?: LocationInput, n?: string) =>
-    run(() => adminApi.updateStatus(id, { status, note: n || undefined, location }));
+    run(() => desk.updateStatus(id, { status, note: n || undefined, location }));
 
   const next = nextStatuses(order.status);
 
@@ -84,6 +86,7 @@ export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () 
           <p className="font-bold">Địa chỉ giao hàng</p>
           <p className="text-neutral-600">{order.recipient.name}</p>
           <p className="text-neutral-600">{order.recipient.address}</p>
+          <p className="text-xs text-neutral-500">{CARRIER_LABEL[order.carrier]}</p>
           {order.note && <p className="mt-1 text-xs text-neutral-500">Ghi chú: {order.note}</p>}
         </div>
       </div>
@@ -119,6 +122,12 @@ export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () 
         </dl>
       </div>
 
+      {scope === "admin" && (order.paymentStatus === "refund_pending" || (order.status === "delivered" && order.paymentStatus === "paid")) && (
+        <div className="flex justify-end">
+          <Button variant="outline" loading={busy} onClick={() => run(() => adminApi.markRefunded(id))}>Xác nhận đã hoàn tiền</Button>
+        </div>
+      )}
+
       {next.length > 0 && (
         <div className="flex flex-wrap justify-end gap-3">
           {next.map((s) => (
@@ -152,7 +161,7 @@ export function AdminOrderDetail({ id, onChanged }: { id: string; onChanged: () 
             submitLabel="Cập nhật vị trí"
             busy={busy}
             error={actionError}
-            onSubmit={(location, n) => run(() => adminApi.updateLocation(id, { location, note: n }))}
+            onSubmit={(location, n) => run(() => desk.updateLocation(id, { location, note: n }))}
           />
         </section>
       )}

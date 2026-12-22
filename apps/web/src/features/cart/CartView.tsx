@@ -9,13 +9,14 @@ import { ProductImage } from "@/components/ui/ProductImage";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { variantAvailable } from "@/features/catalog/lib";
 import { errorMessage } from "@/lib/errors";
+import { isSelected } from "@/lib/cart";
 import { formatVND } from "@/lib/format";
 import { useCart } from "./CartProvider";
 import { OrderSummary } from "./OrderSummary";
 import { useCartLines } from "./useCartLines";
 
 export function CartView() {
-  const { items, setQuantity, remove } = useCart();
+  const { items, setQuantity, remove, select } = useCart();
   const { lines, stale, loading, error, reload } = useCartLines();
 
   if (items.length === 0) {
@@ -36,7 +37,8 @@ export function CartView() {
     );
   }
 
-  const buyable = lines.filter((l) => variantAvailable(l.variant));
+  const buyable = lines.filter((l) => variantAvailable(l.variant) && isSelected(l.item));
+  const allSelected = lines.every((l) => isSelected(l.item));
   const totals = calcOrderTotals(buyable.map((l) => ({ unitPrice: l.variant.price, quantity: l.item.quantity })));
 
   return (
@@ -52,11 +54,24 @@ export function CartView() {
       )}
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
         <ul className="space-y-3">
+          <li>
+            <label className="flex items-center gap-2 px-1 text-sm font-semibold">
+              <input type="checkbox" className="accent-[#ff6f0a]" checked={allSelected} onChange={(e) => select(lines.map((l) => l.item.variantId), e.target.checked)} />
+              Chọn tất cả ({lines.filter((l) => isSelected(l.item)).length}/{lines.length})
+            </label>
+          </li>
           {lines.map(({ item, product, variant }) => {
             const ok = variantAvailable(variant);
             const max = Math.min(99, variant.stock ?? 99);
             return (
               <li key={item.variantId} className="flex gap-4 rounded-2xl border border-neutral-200 p-3 sm:p-4">
+                <input
+                  type="checkbox"
+                  className="self-center accent-[#ff6f0a]"
+                  aria-label={`Chọn ${product.name}`}
+                  checked={isSelected(item)}
+                  onChange={(e) => select([item.variantId], e.target.checked)}
+                />
                 <ProductImage src={product.images[0]} emoji={product.emoji} alt={product.name} className="size-20 shrink-0 rounded-lg [&_span]:text-4xl" />
                 <div className="min-w-0 flex-1">
                   <Link href={`/products/${product.slug}`} className="line-clamp-2 text-sm font-bold hover:text-brand">{product.name}</Link>

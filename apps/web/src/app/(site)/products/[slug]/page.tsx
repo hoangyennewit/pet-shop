@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProductGridSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { ProductCard } from "@/features/catalog/components/ProductCard";
+import { RecordView } from "@/features/catalog/components/RecordView";
 import { ProductPurchase } from "@/features/catalog/components/ProductPurchase";
 import { SPECIES_INFO } from "@/features/catalog/lib";
 import { getProduct, getRelated } from "@/features/catalog/server";
@@ -39,6 +40,7 @@ async function ProductContent({ slug }: { slug: string }) {
         <Link href={`/shop/${product.species}/${product.category.slug}`} className="hover:text-brand">{product.category.name}</Link>
       </nav>
       <ProductPurchase product={product} />
+      <RecordView slug={slug} />
       {product.sections.length > 0 && (
         <section className="space-y-5 rounded-2xl border border-neutral-200 p-6">
           {product.sections.map((s) => (

@@ -9,21 +9,22 @@ import { Select } from "@/components/ui/Input";
 import { Pagination } from "@/components/ui/Pagination";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { StatusBadge } from "@/features/order/status";
-import { adminApi } from "@/lib/api/endpoints";
+import { orderDeskApi } from "@/lib/api/endpoints";
 import { errorMessage } from "@/lib/errors";
 import { formatDate, formatVND } from "@/lib/format";
 import { useAsync, usePolling } from "@/lib/use-async";
 import { AdminOrderDetail } from "./AdminOrderDetail";
 import { useDebounced } from "./useDebounced";
 
-export function AdminOrders({ initialId }: { initialId: string | null }) {
+export function AdminOrders({ initialId, scope = "admin" }: { initialId: string | null; scope?: "admin" | "staff" }) {
+  const desk = orderDeskApi(scope);
   const [status, setStatus] = useState<"" | OrderStatus>("");
   const [input, setInput] = useState("");
   const [page, setPage] = useState(1);
   const [chosen, setChosen] = useState<string | null>(initialId);
   const q = useDebounced(input.trim());
   const { data, error, loading, reload, silentReload } = useAsync(
-    (signal) => adminApi.orders({ status: status || undefined, q, page, pageSize: 8 }, { signal }),
+    (signal) => desk.orders({ status: status || undefined, q, page, pageSize: 8 }, { signal }),
     `${status}:${q}:${page}`,
   );
   usePolling(silentReload, 30_000, true);
@@ -89,7 +90,7 @@ export function AdminOrders({ initialId }: { initialId: string | null }) {
         </section>
 
         <section aria-label="Chi tiết đơn hàng" className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-          {selectedId ? <AdminOrderDetail key={selectedId} id={selectedId} onChanged={silentReload} /> : <EmptyState icon="🧾" title="Chọn một đơn hàng để xem chi tiết" />}
+          {selectedId ? <AdminOrderDetail scope={scope} key={selectedId} id={selectedId} onChanged={silentReload} /> : <EmptyState icon="🧾" title="Chọn một đơn hàng để xem chi tiết" />}
         </section>
       </div>
     </div>
