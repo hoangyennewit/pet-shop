@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductImage } from "@/components/ui/ProductImage";
 import type { AdminProductDto } from "@pet-shop/shared";
 import Link from "next/link";
 import { useState } from "react";
@@ -125,7 +126,8 @@ export function AdminProducts() {
                   <tr key={p.id}>
                     <td className="px-3 py-3">
                       <Link href={`/admin/products/${p.id}`} className="font-semibold hover:text-brand hover:underline">
-                        <span aria-hidden="true">{p.emoji}</span> {p.name}
+                        <ProductImage src={p.images[0]} emoji={p.emoji} alt="" className="mr-2 inline-flex size-9 rounded-md align-middle [&_span]:text-base" />
+                        {p.name}
                       </Link>
                       <p className="text-xs text-neutral-500">{p.brand} · {p.species === "dog" ? "Chó" : "Mèo"}</p>
                     </td>

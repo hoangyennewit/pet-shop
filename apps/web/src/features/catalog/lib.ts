@@ -12,6 +12,8 @@ export const SORT_OPTIONS = [
   { value: "popular", label: "Bán chạy" },
 ] as const;
 
+export const SHOP_PAGE_SIZE = 12;
+
 export const PRICE_RANGES = [
   { value: "", label: "Mọi mức giá", minPrice: undefined, maxPrice: undefined },
   { value: "-100000", label: "Dưới 100.000đ", minPrice: undefined, maxPrice: "100000" },

@@ -68,7 +68,7 @@ export function OrderList() {
                   <StatusBadge status={o.status} />
                 </div>
                 <div className="mt-3 flex items-start gap-4 border-t border-neutral-200 pt-3">
-                  <ProductImage emoji={o.firstItem.emoji} alt={o.firstItem.productName} className="size-16 shrink-0 rounded-md [&_span]:text-3xl" />
+                  <ProductImage src={o.firstItem.image ?? undefined} emoji={o.firstItem.emoji} alt={o.firstItem.productName} className="size-16 shrink-0 rounded-md [&_span]:text-3xl" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm">{o.firstItem.productName}</p>
                     <p className="text-xs text-neutral-500">x {o.firstItem.quantity} · {formatVND(o.firstItem.unitPrice)}</p>

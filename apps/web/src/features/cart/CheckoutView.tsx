@@ -20,7 +20,7 @@ import { Input, Select } from "@/components/ui/Input";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { variantAvailable } from "@/features/catalog/lib";
-import { addressApi, orderApi, promotionApi } from "@/lib/api/endpoints";
+import { addressApi, orderApi, promotionApi, paymentApi } from "@/lib/api/endpoints";
 import { useAsync } from "@/lib/use-async";
 import { errorMessage, fieldErrorsFromApi, isApiError, type FieldErrors } from "@/lib/errors";
 import { formatVND } from "@/lib/format";
@@ -32,14 +32,14 @@ import { useCartLines } from "./useCartLines";
 
 const PAYMENTS: { value: PaymentMethod; label: string; icon: string; hint: string }[] = [
   { value: "bank_transfer", label: "Chuyển khoản trước", icon: "💳", hint: "Quét mã QR ở trang đơn hàng sau khi đặt." },
-  { value: "zalopay", label: "Ví ZaloPay", icon: "📱", hint: "Đặt hàng xong, bấm thanh toán để chuyển sang ZaloPay." },
+  { value: "zalopay", label: "Ví ZaloPay", icon: "📱", hint: "Đặt hàng xong sẽ chuyển sang ZaloPay để thanh toán." },
   { value: "cod", label: "Nhận hàng thanh toán", icon: "📦", hint: "Thanh toán tiền mặt cho nhân viên giao hàng." },
 ];
 
 export function CheckoutView() {
   const router = useRouter();
   const { user } = useAuth();
-  const { items, removeMany } = useCart();
+  const { items, removeMany, flush } = useCart();
   const { lines, loading, error: loadError, reload } = useCartLines();
   const [payment, setPayment] = useState<PaymentMethod>("bank_transfer");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -109,6 +109,16 @@ export function CheckoutView() {
     try {
       const order = await orderApi.create(parsed.data);
       removeMany(buyable.map((l) => l.item.variantId));
+      if (payment === "zalopay") {
+        try {
+          const { payUrl } = await paymentApi.zalopay(order.id);
+          await flush();
+          window.location.assign(payUrl);
+          return;
+        } catch {
+          // Đơn đã tạo: trang đơn hàng cho bấm thanh toán lại.
+        }
+      }
       router.push(`/account/orders/${order.id}`);
     } catch (err) {
       const fe = fieldErrorsFromApi(err);

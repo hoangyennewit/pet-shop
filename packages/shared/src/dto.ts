@@ -88,6 +88,7 @@ export interface OrderItemDto {
   productSlug: string;
   productName: string;
   emoji: string;
+  image: string | null;
   variantLabel: string;
   quantity: number;
   unitPrice: number;
@@ -143,7 +144,7 @@ export interface OrderSummaryDto {
   status: OrderStatus;
   total: number;
   itemCount: number;
-  firstItem: { productName: string; emoji: string; productSlug: string; quantity: number; unitPrice: number };
+  firstItem: { productName: string; emoji: string; image: string | null; productSlug: string; quantity: number; unitPrice: number };
   createdAt: string;
   customer?: { id: string; fullName: string };
 }

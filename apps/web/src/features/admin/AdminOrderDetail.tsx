@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductImage } from "@/components/ui/ProductImage";
 import { CARRIER_LABEL, nextStatuses, type LocationInput, type OrderDto, type OrderStatus } from "@pet-shop/shared";
 import { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
@@ -104,7 +105,12 @@ export function AdminOrderDetail({ id, onChanged, scope = "admin" }: { id: strin
           <tbody className="divide-y">
             {order.items.map((i) => (
               <tr key={i.id}>
-                <td className="px-3 py-2">{i.emoji} {i.productName} <span className="text-xs text-neutral-500">({i.variantLabel})</span></td>
+                <td className="px-3 py-2">
+                  <span className="flex items-center gap-2">
+                    <ProductImage src={i.image ?? undefined} emoji={i.emoji} alt="" className="size-9 shrink-0 rounded-md [&_span]:text-base" />
+                    <span>{i.productName} <span className="text-xs text-neutral-500">({i.variantLabel})</span></span>
+                  </span>
+                </td>
                 <td className="px-3 py-2 text-center">{i.quantity}</td>
                 <td className="px-3 py-2 text-right">{formatVND(i.unitPrice)}</td>
                 <td className="px-3 py-2 text-right">{formatVND(i.unitPrice * i.quantity)}</td>

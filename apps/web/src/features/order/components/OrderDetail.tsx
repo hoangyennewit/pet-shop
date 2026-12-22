@@ -100,7 +100,7 @@ export function OrderDetail({ id }: { id: string }) {
         <ul className="divide-y">
           {order.items.map((i) => (
             <li key={i.id} className="flex items-center gap-4 py-3">
-              <ProductImage emoji={i.emoji} alt={i.productName} className="size-14 rounded-md [&_span]:text-2xl" />
+              <ProductImage src={i.image ?? undefined} emoji={i.emoji} alt={i.productName} className="size-14 rounded-md [&_span]:text-2xl" />
               <div className="flex-1">
                 <Link href={`/products/${i.productSlug}`} className="text-sm font-semibold hover:text-brand">{i.productName}</Link>
                 <p className="text-xs text-neutral-500">{i.variantLabel} · x{i.quantity}</p>
