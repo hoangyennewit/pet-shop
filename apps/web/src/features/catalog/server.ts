@@ -28,7 +28,12 @@ export async function getFacets(): Promise<{ brands: string[]; ageStages: string
   return (await get<{ brands: string[]; ageStages: string[]; usageNeeds: string[] }>("/catalog/facets")) ?? { brands: [], ageStages: [], usageNeeds: [] };
 }
 
-export async function getProducts(query: ProductQuery): Promise<Paginated<ProductDto>> {
+/** Bỏ tham số rỗng để cùng một bộ lọc luôn dùng chung một mục cache (trang chủ và cửa hàng không lệch nhau). */
+export function getProducts(query: ProductQuery): Promise<Paginated<ProductDto>> {
+  return cachedProducts(Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== "")));
+}
+
+async function cachedProducts(query: ProductQuery): Promise<Paginated<ProductDto>> {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalog");

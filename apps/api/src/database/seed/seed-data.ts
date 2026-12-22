@@ -106,6 +106,9 @@ const SECTION_BY_CAT: Record<string, { title: string; body: string }> = {
   'dich-vu': { title: 'Quy trình dịch vụ', body: 'Kiểm tra sức khỏe ban đầu, thực hiện dịch vụ bởi nhân viên được đào tạo và bàn giao kèm hướng dẫn chăm sóc sau dịch vụ.' },
 };
 
+/** Ảnh trong apps/web/public/products; tên file bỏ dấu để giống nhau trên mọi hệ điều hành. */
+export const productImage = (slug: string) => `/products/${slug.normalize('NFD').replace(/\p{Diacritic}/gu, '')}.jpg`;
+
 export function sectionsFor(def: { type: ProductType; cat: string; desc: string }): ProductSectionDto[] {
   const extra = SECTION_BY_CAT[def.cat];
   const policy =

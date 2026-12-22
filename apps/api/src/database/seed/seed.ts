@@ -6,7 +6,7 @@ import { createDataSource } from '../data-source.js';
 import { Category, Order, OrderEvent, OrderItem, Product, ProductVariant, Promotion, User } from '../entities.js';
 import { formatOrderCode, STATUS_EVENT_TITLE, statusNotification, vnDay } from '../../modules/order/order.logic.js';
 import { Notification } from '../entities.js';
-import { CATEGORIES, DEMO_ORDERS, PRODUCTS, sectionsFor } from './seed-data.js';
+import { CATEGORIES, DEMO_ORDERS, PRODUCTS, sectionsFor, productImage } from './seed-data.js';
 
 const DANANG = { lat: 16.0544, lng: 108.2022, address: '254 Nguyễn Văn Linh, Phường Vĩnh Trung, Quận Thanh Khê, Đà Nẵng' };
 const COURIER = { lat: 16.0679, lng: 108.2208, label: 'Bưu cục Hải Châu, Đà Nẵng' };
@@ -40,7 +40,8 @@ async function seedCatalog(ds: DataSource): Promise<void> {
       species: def.species,
       categoryId: cats.get(def.cat)!.id,
       emoji: def.emoji,
-      images: [],
+      // Giữ ảnh admin đã đặt; chỉ điền ảnh mẫu khi còn trống.
+      images: found?.images.length ? found.images : [productImage(def.slug)],
       sections: sectionsFor(def),
       active: true,
       // Sản phẩm đầu danh sách là mới nhất khi sắp xếp "newest".

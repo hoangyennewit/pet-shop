@@ -4,7 +4,10 @@ import type { Order } from '../../database/entities.js';
 const point = (lat: number | null, lng: number | null, label: string | null): GeoPointDto | null =>
   lat !== null && lng !== null ? { lat, lng, label: label ?? '' } : null;
 
-export function toOrderDto(o: Order, withCustomer = false): OrderDto {
+/** Ảnh đại diện hiện tại của sản phẩm theo slug. */
+export type ProductImages = ReadonlyMap<string, string>;
+
+export function toOrderDto(o: Order, images: ProductImages, withCustomer = false): OrderDto {
   const items = [...o.items].sort((a, b) => a.position - b.position);
   const events = [...o.events].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   return {
@@ -23,6 +26,7 @@ export function toOrderDto(o: Order, withCustomer = false): OrderDto {
       productSlug: i.productSlug,
       productName: i.productName,
       emoji: i.emoji,
+      image: images.get(i.productSlug) ?? null,
       variantLabel: i.variantLabel,
       quantity: i.quantity,
       unitPrice: i.unitPrice,
@@ -49,7 +53,7 @@ export function toOrderDto(o: Order, withCustomer = false): OrderDto {
   };
 }
 
-export function toOrderSummaryDto(o: Order, withCustomer = false): OrderSummaryDto {
+export function toOrderSummaryDto(o: Order, images: ProductImages, withCustomer = false): OrderSummaryDto {
   const items = [...o.items].sort((a, b) => a.position - b.position);
   const first = items[0];
   return {
@@ -61,6 +65,7 @@ export function toOrderSummaryDto(o: Order, withCustomer = false): OrderSummaryD
     firstItem: {
       productName: first?.productName ?? '',
       emoji: first?.emoji ?? '',
+      image: images.get(first?.productSlug ?? '') ?? null,
       productSlug: first?.productSlug ?? '',
       quantity: first?.quantity ?? 0,
       unitPrice: first?.unitPrice ?? 0,

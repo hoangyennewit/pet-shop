@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { ProductGridSkeleton } from "@/components/ui/Skeleton";
 import { ProductCard } from "@/features/catalog/components/ProductCard";
 import { buildShopUrl, SPECIES_INFO } from "@/features/catalog/lib";
+import { SHOP_PAGE_SIZE } from "@/features/catalog/lib";
 import { getCategories, getFacets, getProducts } from "@/features/catalog/server";
 import { BannerCarousel } from "@/features/home/BannerCarousel";
 import { QuickFinder } from "@/features/home/QuickFinder";
@@ -16,7 +17,7 @@ export const metadata = { title: "PawJoy | Cửa hàng thú cưng" };
 async function Catalog() {
   // Chỉ lấy dữ liệu khi có request: lúc build (kể cả build Docker) API chưa chạy.
   await connection();
-  const [categories, products, facets] = await Promise.all([getCategories(), getProducts({ pageSize: 8 }), getFacets()]);
+  const [categories, products, facets] = await Promise.all([getCategories(), getProducts({ pageSize: SHOP_PAGE_SIZE }), getFacets()]);
   return (
     <>
       <QuickFinder categories={categories} ageStages={facets.ageStages} usageNeeds={facets.usageNeeds} />
@@ -50,7 +51,7 @@ async function Catalog() {
           <ButtonLink href="/shop" variant="outline">Xem tất cả sản phẩm</ButtonLink>
         </div>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {products.items.map((p) => (
+          {products.items.slice(0, 8).map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
         </div>

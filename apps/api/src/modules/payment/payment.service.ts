@@ -72,7 +72,7 @@ export class PaymentService {
     const appTransId = `${yymmdd}_${order.code}_${randomBytes(3).toString('hex')}`;
     const appTime = Date.now();
     const item = '[]';
-    const embedData = JSON.stringify({ redirecturl: `${getEnv().webOrigin}/account/orders/${order.id}` });
+    const embedData = JSON.stringify({ redirecturl: `${getEnv().webOrigin}/checkout/result/${order.id}` });
     const body: Record<string, string> = {
       app_id: String(cfg.appId),
       app_trans_id: appTransId,

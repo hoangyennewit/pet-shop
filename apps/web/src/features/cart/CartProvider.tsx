@@ -43,13 +43,22 @@ function save(items: CartItem[]) {
   listeners.forEach((l) => l());
 }
 
+async function send() {
+  const items = parseStoredCart(getSnapshot()).map((i) => ({ variantId: i.variantId, quantity: i.quantity, selected: isSelected(i) }));
+  // Lỗi mạng: giỏ trên máy vẫn giữ, lần thay đổi sau sẽ gửi lại.
+  await cartApi.replace({ items }).catch(() => {});
+}
+
 function push() {
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    const items = parseStoredCart(getSnapshot()).map((i) => ({ variantId: i.variantId, quantity: i.quantity, selected: isSelected(i) }));
-    // Lỗi mạng: giỏ trên máy vẫn giữ, lần thay đổi sau sẽ gửi lại.
-    cartApi.replace({ items }).catch(() => {});
-  }, 300);
+  pushTimer = setTimeout(() => void send(), 300);
+}
+
+/** Gửi ngay giỏ lên tài khoản, dùng trước khi rời trang (vd sang cổng thanh toán). */
+async function flush() {
+  if (!syncing) return;
+  clearTimeout(pushTimer);
+  await send();
 }
 
 function dispatch(action: CartAction) {
@@ -90,6 +99,7 @@ type CartContextValue = {
   removeMany: (variantIds: string[]) => void;
   select: (variantIds: string[], selected: boolean) => void;
   clear: () => void;
+  flush: () => Promise<void>;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -116,6 +126,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeMany: (variantIds) => dispatch({ type: "removeMany", variantIds }),
       select: (variantIds, selected) => dispatch({ type: "select", variantIds, selected }),
       clear: () => dispatch({ type: "clear" }),
+      flush,
     };
   }, [raw]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -3,11 +3,10 @@ import { CategoryTile } from "./CategoryTile";
 import { CatalogFilters } from "./CatalogFilters";
 import { ProductListing } from "./ProductListing";
 import { getCategories, getFacets, getProducts } from "../server";
-import { buildShopUrl, isSpecies, SHOP_EXTRA_KEYS, SPECIES_INFO, type ShopFilters } from "../lib";
+import { buildShopUrl, isSpecies, SHOP_EXTRA_KEYS, SHOP_PAGE_SIZE, SPECIES_INFO, type ShopFilters } from "../lib";
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const PAGE_SIZE = 12;
 
 /** Server component dùng chung cho /shop, /shop/[species], /shop/[species]/[category]. */
 export async function CatalogView({ species, category, searchParams }: { species?: string; category?: string; searchParams: Promise<SP> }) {
@@ -32,7 +31,7 @@ export async function CatalogView({ species, category, searchParams }: { species
     extra[key] = v;
   }
   const filters: ShopFilters = { species, category: cat?.slug, type, q, sort, ...extra };
-  const query = { species, category: cat?.slug, type, q, sort, ...extra, pageSize: PAGE_SIZE };
+  const query = { species, category: cat?.slug, type, q, sort, ...extra, pageSize: SHOP_PAGE_SIZE };
   const facets = await getFacets();
   const initial = await getProducts({ ...query, page: 1 });
 

@@ -391,7 +391,7 @@ export class OrderService {
       relations: { items: true, events: true, ...(withCustomer ? { user: true } : {}) },
     });
     if (!order) throw notFound('ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng');
-    return toOrderDto(order, withCustomer);
+    return toOrderDto(order, await this.productImages(order.items), withCustomer);
   }
 
   private async summaries(qb: SelectQueryBuilder<Order>, page: number, pageSize: number, withCustomer: boolean): Promise<Paginated<OrderSummaryDto>> {
@@ -406,6 +406,14 @@ export class OrderService {
       ? await this.ds.getRepository(Order).find({ where: { id: In(ids) }, relations: { items: true, ...(withCustomer ? { user: true } : {}) } })
       : [];
     const byId = new Map(full.map((o) => [o.id, o]));
-    return paginated(ids.map((id) => toOrderSummaryDto(byId.get(id)!, withCustomer)), total, page, pageSize);
+    const images = await this.productImages(full.flatMap((o) => o.items));
+    return paginated(ids.map((id) => toOrderSummaryDto(byId.get(id)!, images, withCustomer)), total, page, pageSize);
+  }
+
+  private async productImages(items: OrderItem[]): Promise<Map<string, string>> {
+    const slugs = [...new Set(items.map((i) => i.productSlug))];
+    if (!slugs.length) return new Map();
+    const rows = await this.ds.getRepository(Product).find({ where: { slug: In(slugs) }, select: { id: true, slug: true, images: true } });
+    return new Map(rows.flatMap((p) => (p.images[0] ? [[p.slug, p.images[0]] as const] : [])));
   }
 }

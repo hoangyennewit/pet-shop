@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Select } from "@/components/ui/Input";
 import { Pagination } from "@/components/ui/Pagination";
+import { ProductImage } from "@/components/ui/ProductImage";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { StatusBadge } from "@/features/order/status";
 import { orderDeskApi } from "@/lib/api/endpoints";
@@ -72,7 +73,7 @@ export function AdminOrders({ initialId, scope = "admin" }: { initialId: string 
                     aria-current={o.id === selectedId}
                     className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${o.id === selectedId ? "border-brand bg-brand-tint/50" : "border-neutral-200 hover:bg-brand-cream"}`}
                   >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-tint text-xl" aria-hidden="true">{o.firstItem.emoji}</span>
+                    <ProductImage src={o.firstItem.image ?? undefined} emoji={o.firstItem.emoji} alt="" className="size-10 shrink-0 rounded-lg [&_span]:text-xl" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold">{o.code}</span>
                       <span className="block truncate text-xs text-neutral-500">{o.customer?.fullName} · {formatDate(o.createdAt)}</span>
