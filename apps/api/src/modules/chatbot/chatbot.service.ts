@@ -51,7 +51,8 @@ export class ChatbotService {
     private readonly config: ConfigService,
     // private readonly productsService: ProductsService,
   ) {
-    this.ai = new GoogleGenAI({ apiKey: this.config.getOrThrow('GEMINI_API_KEY') });
+    // Máy chưa có khóa Gemini vẫn phải chạy được API; chatbot sẽ trả lời xin lỗi.
+    this.ai = new GoogleGenAI({ apiKey: this.config.get('GEMINI_API_KEY') || 'missing' });
     this.model = this.config.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
     this.shopName = this.config.get('SHOP_NAME') ?? 'Pet Shop';
   }

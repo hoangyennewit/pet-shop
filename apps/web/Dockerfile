@@ -26,7 +26,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json ./apps/web/package.json
-COPY packages ./packages
 RUN pnpm install --frozen-lockfile --filter web...
 
 COPY apps/web ./apps/web

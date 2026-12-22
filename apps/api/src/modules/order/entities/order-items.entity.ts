@@ -27,7 +27,7 @@ export class OrderItem {
     @Column({ name: 'product_name', type: 'varchar', length: 255, nullable: false })
     productName!: string;
     
-    @Column({ name: 'variant_name', type: 'varchar', length: 255, nullable: false })
+    @Column({ name: 'variant_name', type: 'varchar', length: 150, nullable: false })
     variantName!: string;
 
     @Column({ name: 'sku', type: 'varchar', length: 100, nullable: false })

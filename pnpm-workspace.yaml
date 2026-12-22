@@ -4,3 +4,6 @@ packages:
 
 allowBuilds:
   argon2: true
+  # Script cài đặt không cần thiết. Phải khai báo, nếu không pnpm install dừng với ERR_PNPM_IGNORED_BUILDS.
+  '@scarf/scarf': false
+  protobufjs: false

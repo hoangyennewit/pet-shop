@@ -4,6 +4,7 @@ import {
     Entity,
     OneToMany,
     PrimaryGeneratedColumn,
+    UpdateDateColumn,
 } from "typeorm";
 import type { Relation } from "typeorm";
 import { OrderStatus } from "./order-status.enum.js";
@@ -59,7 +60,7 @@ export class Order {
     @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
     createdAt!: Date;
 
-    @CreateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+    @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
     updatedAt!: Date;
 
     @OneToMany(() => OrderItem, (item) => item.order, { cascade: ['insert'] })

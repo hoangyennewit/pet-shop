@@ -138,7 +138,8 @@ export class SearchService {
           SUM(oi.quantity) * 5 AS weight
         FROM orders o
         JOIN order_items oi ON oi.order_id = o.id
-        JOIN products p ON p.id = oi.product_id
+        JOIN product_variants pv ON pv.id = oi.variant_id
+        JOIN products p ON p.id = pv.product_id
         WHERE o.user_id = $1
         GROUP BY p.category_id
       ),

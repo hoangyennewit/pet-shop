@@ -17,7 +17,6 @@ FROM base AS build
 # Copy file khai báo trước để tận dụng cache khi code đổi mà thư viện không đổi
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json ./apps/api/package.json
-COPY packages ./packages
 RUN pnpm install --frozen-lockfile --filter api...
 
 COPY apps/api ./apps/api
@@ -27,7 +26,6 @@ RUN pnpm --filter api build
 FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json ./apps/api/package.json
-COPY packages ./packages
 RUN pnpm install --prod --frozen-lockfile --filter api...
 
 # ---------- runtime: image cuối, nhỏ gọn ----------

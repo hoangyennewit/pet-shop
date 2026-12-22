@@ -25,18 +25,46 @@ pet-shop/
 - `/admin/products` — **Admin Quản lý sản phẩm (Task 7.1)**: 4 KPI cards, tìm kiếm & lọc (danh mục, thương hiệu, trạng thái), bảng sản phẩm, phân trang, modal Thêm/Sửa sản phẩm.
 - `/admin/categories` — **Admin Quản lý danh mục (Task 7.1)**: 5 tab tiêu chí (Danh mục sản phẩm dạng cây cha–con, Thương hiệu, Loại thú cưng, Độ tuổi, Nhu cầu sử dụng) + form Thêm/Sửa danh mục.
 
-## Cài đặt & Chạy local
+## Cài đặt & Chạy
+
+Cần có **Docker** (kèm Docker Compose) và **Node.js 22 trở lên**.
 
 ```bash
-# 1. Cài dependencies
-pnpm install
-
-# 2. Chạy Frontend
-pnpm --filter web dev
-
-# 3. Chạy Backend
-pnpm --filter api start:dev
+node scripts/setup.mjs   # tạo .env còn thiếu, tự sinh mật khẩu database và khóa JWT
 ```
+
+### Cách 1: chạy toàn bộ bằng Docker
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Web: http://localhost:3000 — API: http://localhost:3001/v1
+
+### Cách 2: chạy để lập trình
+
+Cần thêm pnpm 12.21.0 (`npm install -g pnpm@12.21.0`).
+
+```bash
+docker compose up -d          # Postgres (cổng 5434) và Redis
+pnpm install
+pnpm --filter api start:dev   # cửa sổ 1
+pnpm --filter web dev         # cửa sổ 2
+```
+
+### Database
+
+- Database mới được tạo tự động từ `apps/api/database/schema.sql`.
+- Database đã tạo từ trước: chạy các file cập nhật (chạy lại nhiều lần không sao).
+
+```bash
+docker compose exec -T postgres psql -U petstore -d petstore_database < apps/api/database/migrations/support-chat.sql
+docker compose exec -T postgres psql -U petstore -d petstore_database < apps/api/database/migrations/sync-entities.sql
+```
+
+Trên PowerShell, thay `<` bằng `Get-Content <file> -Raw | docker compose exec -T postgres psql ...`.
+
+Database mới chưa có sản phẩm mẫu. Chatbot, đăng nhập Google và ZaloPay cần điền thêm khóa trong `apps/api/.env` (không điền thì các phần còn lại vẫn chạy).
 
 ## Quy ước Git cho nhóm
 
