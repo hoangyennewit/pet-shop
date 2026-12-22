@@ -10,6 +10,7 @@ const ADMIN_NAV = [
   { href: "/admin", label: "Tổng quan & Thống kê", icon: "🏠", exact: true },
   { href: "/admin/products", label: "Quản lý sản phẩm", icon: "📦" },
   { href: "/admin/categories", label: "Quản lý danh mục", icon: "📁" },
+  { href: "/staff", label: "Nhắn tin tư vấn", icon: "💬" },
   { href: "/admin/products#inventory", label: "Quản lý kho", icon: "🏪" },
   { href: "/admin/products#orders", label: "Quản lý đơn hàng", icon: "🛒" },
   { href: "/admin/products#customers", label: "Quản lý khách hàng", icon: "👥" },

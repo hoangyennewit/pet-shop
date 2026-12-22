@@ -18,7 +18,7 @@ export default function LoginPage() {
     if (user.role === "ADMIN") {
       router.replace("/admin/products");
     } else {
-      router.replace("/");
+      router.replace(user.role === "STAFF" ? "/staff" : "/");
     }
   }, [hydrated, user, router]);
 
@@ -38,7 +38,9 @@ export default function LoginPage() {
           ? requestedPath
           : result.role === "ADMIN"
             ? "/admin/products"
-            : "/";
+            : result.role === "STAFF"
+              ? "/staff"
+              : "/";
       router.replace(redirectPath);
     } finally {
       setSubmitting(false);
