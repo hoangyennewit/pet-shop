@@ -5,6 +5,7 @@ import { ProductGridSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { ProductCard } from "@/features/catalog/components/ProductCard";
 import { RecordView } from "@/features/catalog/components/RecordView";
 import { ProductPurchase } from "@/features/catalog/components/ProductPurchase";
+import { ProductReviews } from "@/features/catalog/components/ProductReviews";
 import { SPECIES_INFO } from "@/features/catalog/lib";
 import { getProduct, getRelated } from "@/features/catalog/server";
 
@@ -51,6 +52,7 @@ async function ProductContent({ slug }: { slug: string }) {
           ))}
         </section>
       )}
+      <ProductReviews productId={product.id} />
       <Suspense fallback={<ProductGridSkeleton count={4} />}>
         <Related slug={slug} />
       </Suspense>
