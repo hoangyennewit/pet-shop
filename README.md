@@ -10,6 +10,14 @@ Monorepo pnpm:
 
 Hợp đồng API: [docs/API.md](docs/API.md).
 
+## Chạy bằng Docker (mọi máy có Docker)
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Web: http://localhost:3000 — API: http://localhost:3001/api/v1 — Thư OTP: http://localhost:8025. Database được tạo và nạp dữ liệu mẫu tự động.
+
 ## Yêu cầu
 
 - Node.js ≥ 24 (đã thử với 24.8)
@@ -43,8 +51,20 @@ Tài khoản mẫu (sau khi seed):
 |---|---|---|
 | Admin | `admin@pawjoy.vn` | `Admin@12345` |
 | Khách | `khach@pawjoy.vn` | `Khach@12345` |
+| Nhân viên tư vấn | `staff@pawjoy.vn` | `Staff@12345` |
 
 Đăng ký tài khoản mới sẽ gửi OTP qua email; mở Mailpit tại http://localhost:8025 để lấy mã.
+
+## Chức năng tùy chọn
+
+Điền vào `apps/api/.env`; để trống thì chức năng đó tắt, phần còn lại vẫn chạy.
+
+| Chức năng | Biến |
+|---|---|
+| Đăng nhập Google | `GOOGLE_CLIENT_IDS` và `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (web) |
+| Trợ lý AI | `GEMINI_API_KEY` |
+| Chuyển khoản QR | `BANK_ID`, `BANK_ACCOUNT_NO`, `BANK_ACCOUNT_NAME`, `PAYMENT_WEBHOOK_SECRET` |
+| ZaloPay | `ZALOPAY_APP_ID`, `ZALOPAY_KEY1`, `ZALOPAY_KEY2` |
 
 ## Kiểm thử
 

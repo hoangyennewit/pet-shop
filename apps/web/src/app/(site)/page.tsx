@@ -1,6 +1,79 @@
-import { redirect } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { ButtonLink } from "@/components/ui/Button";
+import { ProductGridSkeleton } from "@/components/ui/Skeleton";
+import { ProductCard } from "@/features/catalog/components/ProductCard";
+import { buildShopUrl, SPECIES_INFO } from "@/features/catalog/lib";
+import { getCategories, getProducts } from "@/features/catalog/server";
+import { BannerCarousel } from "@/features/home/BannerCarousel";
+import { QuickFinder } from "@/features/home/QuickFinder";
 
-// Trang chủ chưa nằm trong phạm vi đợt này, tạm chuyển về cửa hàng.
+export const metadata = { title: "PawJoy | Cửa hàng thú cưng" };
+
+async function Catalog() {
+  // Chỉ lấy dữ liệu khi có request: lúc build (kể cả build Docker) API chưa chạy.
+  await connection();
+  const [categories, products] = await Promise.all([getCategories(), getProducts({ pageSize: 8 })]);
+  return (
+    <>
+      <QuickFinder categories={categories} />
+
+      <section className="space-y-4">
+        <h2 className="text-2xl font-extrabold text-brand">Mua theo danh mục</h2>
+        <ul className="grid grid-cols-3 gap-4 sm:grid-cols-6">
+          {categories.map((c) => (
+            <li key={c.id}>
+              <Link href={buildShopUrl({ category: c.slug })} className="group flex flex-col items-center gap-2 text-center">
+                <span className="flex size-24 items-center justify-center rounded-full bg-brand-tint text-4xl transition group-hover:scale-105">
+                  <span aria-hidden="true">{c.emoji}</span>
+                </span>
+                <span className="text-sm font-bold group-hover:text-brand">{c.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap gap-3">
+          {Object.entries(SPECIES_INFO).map(([species, s]) => (
+            <ButtonLink key={species} href={buildShopUrl({ species })} variant="outline">
+              {s.emoji} Xem tất cả cho {s.name.toLowerCase()}
+            </ButtonLink>
+          ))}
+        </div>
+      </section>
+
+      <section id="featured" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-2xl font-extrabold text-brand">Sản phẩm mới</h2>
+          <ButtonLink href="/shop" variant="outline">Xem tất cả sản phẩm</ButtonLink>
+        </div>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {products.items.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
 export default function Home() {
-  redirect("/shop");
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6">
+      <BannerCarousel />
+
+      <section className="grid items-center gap-6 rounded-3xl bg-brand px-6 py-10 pb-16 text-white sm:px-12 md:grid-cols-[1fr_auto]">
+        <div>
+          <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">Mọi điều tốt nhất cho Boss yêu của bạn</h1>
+          <p className="mt-3 max-w-lg text-sm sm:text-base">Chọn đúng thức ăn, đồ chơi và phụ kiện cho chó mèo chỉ trong vài giây.</p>
+        </div>
+        <Image src="/illustrations/dog-cat.png" alt="Chó và mèo PawJoy" width={224} height={224} loading="eager" className="mx-auto size-56 rounded-full border-4 border-white/30 object-cover" />
+      </section>
+
+      <Suspense fallback={<ProductGridSkeleton count={8} />}>
+        <Catalog />
+      </Suspense>
+    </div>
+  );
 }

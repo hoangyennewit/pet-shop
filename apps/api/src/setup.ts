@@ -16,6 +16,11 @@ export function configureApp(app: INestApplication): void {
 
   app.use(helmet());
   app.use(cookieParser());
+  // Chỉ phần nhắn tin tư vấn được gửi thân lớn hơn (ảnh đã nén). Phải đăng ký trước parser chung.
+  express.useBodyParser('json', {
+    limit: '128kb',
+    type: (req) => (req as { url?: string }).url?.startsWith(`/${API_PREFIX}/support`) ?? false,
+  });
   express.useBodyParser('json', { limit: '32kb' });
   express.useBodyParser('urlencoded', { limit: '32kb', extended: false });
   app.enableCors({

@@ -10,7 +10,7 @@ import { NotificationBell } from "@/features/notification/NotificationBell";
 const NAV: { label: string; icon: string; href: string | null; exact?: boolean }[] = [
   { label: "Tổng quan & Thống kê", icon: "🏠", href: "/admin", exact: true },
   { label: "Quản lý sản phẩm", icon: "📦", href: "/admin/products" },
-  { label: "Quản lý danh mục", icon: "🗂", href: null },
+  { label: "Quản lý danh mục", icon: "🗂", href: "/admin/categories" },
   { label: "Quản lý kho", icon: "🏬", href: null },
   { label: "Quản lý đơn hàng", icon: "🛒", href: "/admin/orders" },
   { label: "Quản lý khách hàng", icon: "👥", href: "/admin/customers" },

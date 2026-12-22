@@ -13,13 +13,26 @@ import { safeNextPath } from "@/lib/format";
 import { saveOtpPending } from "@/lib/otp-pending";
 import { AuthCard } from "./AuthCard";
 import { useAuth } from "./AuthProvider";
+import { GoogleButton } from "./GoogleButton";
 
 export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, loginGoogle } = useAuth();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const home = (role: string) => (role === "admin" ? "/admin" : role === "staff" ? "/staff" : "/shop");
+
+  async function onGoogle(idToken: string) {
+    setFormError(null);
+    try {
+      const user = await loginGoogle(idToken);
+      router.replace(safeNextPath(next, home(user.role)));
+    } catch (err) {
+      setFormError(errorMessage(err));
+    }
+  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -36,7 +49,7 @@ export function LoginForm({ next }: { next?: string }) {
     setBusy(true);
     try {
       const user = await login(parsed.data);
-      router.replace(safeNextPath(next, user.role === "admin" ? "/admin" : "/shop"));
+      router.replace(safeNextPath(next, home(user.role)));
     } catch (err) {
       if (isApiError(err, "EMAIL_NOT_VERIFIED")) {
         // Chưa xác thực: gửi lại OTP rồi chuyển sang trang nhập mã.
@@ -77,6 +90,9 @@ export function LoginForm({ next }: { next?: string }) {
           </Button>
         </div>
       </form>
+      <div className="mt-4">
+        <GoogleButton onToken={onGoogle} />
+      </div>
     </AuthCard>
   );
 }

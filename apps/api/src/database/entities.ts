@@ -10,7 +10,7 @@ import {
   UpdateDateColumn,
   type Relation,
 } from 'typeorm';
-import type { OrderStatus, PaymentMethod, ProductSectionDto, ProductType, Role, Species } from '@pet-shop/shared';
+import type { DiscountType, OrderStatus, PaymentMethod, PaymentStatus, ProductSectionDto, ProductType, Role, Species } from '@pet-shop/shared';
 
 // Lưu ý ESM: các thuộc tính quan hệ dùng Relation<> để metadata decorator không tham chiếu lớp khai báo sau.
 
@@ -26,6 +26,8 @@ export class User {
   @Column({ type: 'boolean', default: true }) active: boolean;
   @Column({ type: 'int', default: 0 }) failedLogins: number;
   @Column({ type: 'timestamptz', nullable: true }) lockedUntil: Date | null;
+  /** "sub" của tài khoản Google đã liên kết. */
+  @Column({ type: 'varchar', length: 255, nullable: true, unique: true }) googleSub: string | null;
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
@@ -132,6 +134,12 @@ export class Order {
   @Column({ type: 'int' }) subtotal: number;
   @Column({ type: 'int' }) shippingFee: number;
   @Column({ type: 'int' }) total: number;
+  @Column({ type: 'int', default: 0 }) discount: number;
+  @Column({ type: 'varchar', length: 50, nullable: true }) voucherCode: string | null;
+  @Column({ type: 'varchar', length: 20, default: 'unpaid' }) paymentStatus: PaymentStatus;
+  /** Mã giao dịch của cổng thanh toán / ngân hàng. */
+  @Index() @Column({ type: 'varchar', length: 100, nullable: true }) paymentRef: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) paidAt: Date | null;
   @Column({ type: 'varchar', length: 100 }) recipientName: string;
   @Column({ type: 'varchar', length: 20 }) recipientPhone: string;
   @Column({ type: 'varchar', length: 300 }) recipientAddress: string;
@@ -200,7 +208,49 @@ export class OrderCounter {
   @Column({ type: 'int', default: 0 }) last: number;
 }
 
+@Entity('promotions')
+export class Promotion {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar', length: 50, unique: true }) code: string;
+  @Column({ type: 'varchar', length: 150 }) name: string;
+  @Column({ type: 'varchar', length: 20 }) type: DiscountType;
+  @Column({ type: 'int', default: 0 }) value: number;
+  @Column({ type: 'int', nullable: true }) maxDiscount: number | null;
+  @Column({ type: 'int', default: 0 }) minOrderValue: number;
+  @Column({ type: 'int', nullable: true }) usageLimit: number | null;
+  @Column({ type: 'int', default: 0 }) usedCount: number;
+  @Column({ type: 'timestamptz' }) startsAt: Date;
+  @Column({ type: 'timestamptz' }) endsAt: Date;
+  @Column({ type: 'boolean', default: true }) active: boolean;
+}
+
+/** Mỗi khách một hội thoại tư vấn. */
+@Entity('support_conversations')
+export class SupportConversation {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'uuid', unique: true }) customerId: string;
+  @Column({ type: 'int', default: 0 }) customerLastReadId: number;
+  @Column({ type: 'int', default: 0 }) staffLastReadId: number;
+  @Column({ type: 'timestamptz', default: () => 'now()' }) lastMessageAt: Date;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+@Entity('support_messages')
+@Index(['conversationId', 'id'])
+export class SupportMessage {
+  @PrimaryGeneratedColumn('increment') id: number;
+  @Column({ type: 'uuid' }) conversationId: string;
+  @Column({ type: 'uuid', nullable: true }) senderId: string | null;
+  @Column({ type: 'boolean' }) fromStaff: boolean;
+  @Column({ type: 'varchar', length: 1000, default: '' }) body: string;
+  @Column({ type: 'text', nullable: true }) image: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 export const ENTITIES = [
+  Promotion,
+  SupportConversation,
+  SupportMessage,
   User,
   Address,
   RefreshToken,

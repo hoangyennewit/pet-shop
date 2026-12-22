@@ -1,5 +1,6 @@
 "use client";
 
+import type { Role } from "@pet-shop/shared";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/Button";
@@ -8,7 +9,7 @@ import { PageSpinner } from "@/components/ui/Spinner";
 import { useAuth } from "./AuthProvider";
 
 /** Bảo vệ phía client: access token nằm trong bộ nhớ nên server không thể kiểm tra; API vẫn kiểm tra quyền ở mọi request. */
-export function RequireAuth({ role, children }: { role?: "admin"; children: ReactNode }) {
+export function RequireAuth({ role, children }: { role?: Role | Role[]; children: ReactNode }) {
   const { status, user } = useAuth();
   const router = useRouter();
 
@@ -20,7 +21,7 @@ export function RequireAuth({ role, children }: { role?: "admin"; children: Reac
   }, [status, router]);
 
   if (status !== "authed" || !user) return <PageSpinner label="Đang kiểm tra đăng nhập..." />;
-  if (role && user.role !== role) {
+  if (role && ![role].flat().includes(user.role)) {
     return (
       <EmptyState
         icon="🔒"

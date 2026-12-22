@@ -1,11 +1,18 @@
-export const ROLES = ["customer", "admin"] as const;
+export const ROLES = ["customer", "staff", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ORDER_STATUSES = ["pending", "processing", "shipping", "delivered", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export const PAYMENT_METHODS = ["bank_transfer", "cod"] as const;
+export const PAYMENT_METHODS = ["bank_transfer", "cod", "zalopay"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** refund_pending = đã thu tiền nhưng đơn bị hủy, cửa hàng cần hoàn tiền. */
+export const PAYMENT_STATUSES = ["unpaid", "paid", "refund_pending"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const DISCOUNT_TYPES = ["percent", "fixed", "free_ship"] as const;
+export type DiscountType = (typeof DISCOUNT_TYPES)[number];
 
 export const SPECIES = ["dog", "cat"] as const;
 export type Species = (typeof SPECIES)[number];

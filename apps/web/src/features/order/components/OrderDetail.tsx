@@ -13,12 +13,14 @@ import { isApiError, errorMessage } from "@/lib/errors";
 import { formatDateTime, formatVND } from "@/lib/format";
 import { useAsync, usePolling } from "@/lib/use-async";
 import { StatusBadge } from "../status";
+import { PaymentPanel } from "./PaymentPanel";
 import { TrackingPanel } from "./TrackingPanel";
 import { TrackingTimeline } from "./TrackingTimeline";
 
 export const PAYMENT_LABEL: Record<(typeof PAYMENT_METHODS)[number], string> = {
   bank_transfer: "Chuyển khoản",
   cod: "Thanh toán khi nhận hàng",
+  zalopay: "Ví ZaloPay",
 };
 
 export function OrderDetail({ id }: { id: string }) {
@@ -67,6 +69,10 @@ export function OrderDetail({ id }: { id: string }) {
 
       {actionError && <Alert>{actionError}</Alert>}
 
+      {order.status !== "cancelled" || order.paymentStatus !== "unpaid" ? (
+        <PaymentPanel key={order.status} orderId={order.id} onPaid={silentReload} />
+      ) : null}
+
       <section id="theo-doi" className="scroll-mt-24 space-y-5 rounded-2xl border border-neutral-200 p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">Theo dõi đơn hàng</h2>
@@ -102,6 +108,9 @@ export function OrderDetail({ id }: { id: string }) {
         <dl className="mt-3 space-y-1 border-t pt-3 text-sm">
           <div className="flex justify-between"><dt>Tạm tính</dt><dd>{formatVND(order.subtotal)}</dd></div>
           <div className="flex justify-between"><dt>Phí giao hàng</dt><dd>{order.shippingFee === 0 ? "Miễn phí" : formatVND(order.shippingFee)}</dd></div>
+          {order.discount > 0 && (
+            <div className="flex justify-between text-emerald-700"><dt>Giảm giá ({order.voucherCode})</dt><dd>−{formatVND(order.discount)}</dd></div>
+          )}
           <div className="flex justify-between text-base font-bold"><dt>Tổng cộng</dt><dd className="text-brand">{formatVND(order.total)}</dd></div>
         </dl>
       </section>

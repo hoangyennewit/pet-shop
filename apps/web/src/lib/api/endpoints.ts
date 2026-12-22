@@ -1,4 +1,5 @@
 import type {
+  CategoryInput,
   AddressDto,
   AddressInput,
   AdminProductDto,
@@ -27,6 +28,14 @@ import type {
   UpdateProfileInput,
   UserDto,
   VerifyOtpInput,
+  ChatInput,
+  PaymentInfoDto,
+  ProductSuggestionDto,
+  SupportConversationDto,
+  SupportMessageDto,
+  SupportMessageInput,
+  SupportThreadDto,
+  VoucherDto,
 } from "@pet-shop/shared";
 import { api } from "./index";
 
@@ -51,6 +60,7 @@ export const authApi = {
     api.request<RegisterResponse>("/auth/forgot-password", { method: "POST", body, auth: false }),
   resetPassword: (body: ResetPasswordInput) => api.request<void>("/auth/reset-password", { method: "POST", body, auth: false }),
   login: (body: LoginInput) => api.request<AuthResponse>("/auth/login", { method: "POST", body, auth: false }),
+  google: (idToken: string) => api.request<AuthResponse>("/auth/google", { method: "POST", body: { idToken }, auth: false }),
   logout: () => api.request<void>("/auth/logout", { method: "POST", auth: false }),
 };
 
@@ -98,6 +108,12 @@ export type AdminStats = {
   byStatus: Record<OrderStatus, number>;
 };
 
+export const categoryAdminApi = {
+  create: (body: CategoryInput) => api.request<CategoryDto>("/admin/categories", { method: "POST", body }),
+  update: (id: string, body: CategoryInput) => api.request<CategoryDto>(`/admin/categories/${id}`, { method: "PATCH", body }),
+  remove: (id: string) => api.request<void>(`/admin/categories/${id}`, { method: "DELETE" }),
+};
+
 export const adminApi = {
   stats: (o?: Opt) => api.request<AdminStats>("/admin/stats", o),
   customers: (query: { q?: string; page?: number; pageSize?: number }, o?: Opt) =>
@@ -123,4 +139,37 @@ export const adminApi = {
   deleteProduct: (id: string) => api.request<void>(`/admin/products/${id}`, { method: "DELETE" }),
   updateLocation: (id: string, body: UpdateOrderLocationInput) =>
     api.request<OrderDto>(`/admin/orders/${id}/location`, { method: "POST", body }),
+};
+
+export const promotionApi = {
+  active: (o?: Opt) => api.request<VoucherDto[]>("/promotions/active", { auth: false, ...o }),
+};
+
+export const suggestApi = {
+  products: (q: string, o?: Opt) => api.request<ProductSuggestionDto[]>("/search/suggest", { auth: false, query: { q }, ...o }),
+};
+
+export const paymentApi = {
+  info: (orderId: string, o?: Opt) => api.request<PaymentInfoDto>(`/orders/${orderId}/payment`, o),
+  zalopay: (orderId: string) => api.request<{ payUrl: string }>(`/orders/${orderId}/payment/zalopay`, { method: "POST" }),
+  zalopaySync: (orderId: string) => api.request<PaymentInfoDto>(`/orders/${orderId}/payment/zalopay/sync`, { method: "POST" }),
+};
+
+export const chatApi = {
+  send: (body: ChatInput) => api.request<{ reply: string }>("/chatbot/message", { method: "POST", body }),
+};
+
+const STAFF = "/support/staff/conversations";
+
+export const supportApi = {
+  thread: (after: number) => api.request<SupportThreadDto>("/support/messages", { query: { after } }),
+  send: (body: SupportMessageInput) => api.request<SupportMessageDto>("/support/messages", { method: "POST", body }),
+  markRead: (messageId: number) => api.request<void>("/support/read", { method: "POST", body: { messageId } }),
+};
+
+export const staffSupportApi = {
+  conversations: () => api.request<SupportConversationDto[]>(STAFF),
+  thread: (id: string, after: number) => api.request<SupportThreadDto>(`${STAFF}/${id}/messages`, { query: { after } }),
+  send: (id: string, body: SupportMessageInput) => api.request<SupportMessageDto>(`${STAFF}/${id}/messages`, { method: "POST", body }),
+  markRead: (id: string, messageId: number) => api.request<void>(`${STAFF}/${id}/read`, { method: "POST", body: { messageId } }),
 };

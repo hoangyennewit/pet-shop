@@ -65,11 +65,12 @@ describe('mã đơn & gộp dòng', () => {
 
 describe('tính tổng đơn (calcOrderTotals)', () => {
   it('có phí ship dưới ngưỡng, miễn phí từ 500.000đ', () => {
-    expect(calcOrderTotals([{ unitPrice: 100_000, quantity: 2 }])).toEqual({ subtotal: 200_000, shippingFee: 30_000, total: 230_000 });
-    expect(calcOrderTotals([{ unitPrice: 250_000, quantity: 2 }])).toEqual({ subtotal: 500_000, shippingFee: 0, total: 500_000 });
+    expect(calcOrderTotals([{ unitPrice: 100_000, quantity: 2 }])).toEqual({ subtotal: 200_000, shippingFee: 30_000, discount: 0, total: 230_000 });
+    expect(calcOrderTotals([{ unitPrice: 250_000, quantity: 2 }])).toEqual({ subtotal: 500_000, shippingFee: 0, discount: 0, total: 500_000 });
     expect(calcOrderTotals([{ unitPrice: 49_000, quantity: 3 }, { unitPrice: 185_000, quantity: 1 }])).toEqual({
       subtotal: 332_000,
       shippingFee: 30_000,
+      discount: 0,
       total: 362_000,
     });
   });

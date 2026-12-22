@@ -3,7 +3,7 @@ import type { DataSource } from 'typeorm';
 import { getEnv } from '../../config/env.js';
 import { hashPassword } from '../../common/utils/password.js';
 import { createDataSource } from '../data-source.js';
-import { Category, Order, OrderEvent, OrderItem, Product, ProductVariant, User } from '../entities.js';
+import { Category, Order, OrderEvent, OrderItem, Product, ProductVariant, Promotion, User } from '../entities.js';
 import { formatOrderCode, STATUS_EVENT_TITLE, statusNotification, vnDay } from '../../modules/order/order.logic.js';
 import { Notification } from '../entities.js';
 import { CATEGORIES, DEMO_ORDERS, PRODUCTS, sectionsFor } from './seed-data.js';
@@ -12,7 +12,7 @@ const DANANG = { lat: 16.0544, lng: 108.2022, address: '254 Nguyễn Văn Linh, 
 const COURIER = { lat: 16.0679, lng: 108.2208, label: 'Bưu cục Hải Châu, Đà Nẵng' };
 const HOUR = 3_600_000;
 
-async function upsertUser(ds: DataSource, data: { email: string; fullName: string; phone: string | null; password: string; role: 'admin' | 'customer' }): Promise<User> {
+async function upsertUser(ds: DataSource, data: { email: string; fullName: string; phone: string | null; password: string; role: 'admin' | 'staff' | 'customer' }): Promise<User> {
   const repo = ds.getRepository(User);
   const existing = await repo.findOne({ where: { email: data.email } });
   if (existing) return existing; // idempotent: không ghi đè mật khẩu đã đổi
@@ -52,6 +52,24 @@ async function seedCatalog(ds: DataSource): Promise<void> {
       await varRepo.save(Object.assign(v ?? varRepo.create({ stock }), { productId: product.id, label, price, oldPrice, position }));
     }
   }
+}
+
+async function seedPromotions(ds: DataSource): Promise<void> {
+  const startsAt = new Date();
+  const endsAt = new Date(startsAt.getTime() + 365 * 24 * HOUR);
+  await ds
+    .createQueryBuilder()
+    .insert()
+    .into(Promotion)
+    .values(
+      [
+        { code: 'FREESHIP', name: 'Miễn phí giao hàng cho đơn từ 200.000đ', type: 'free_ship' as const, value: 0, maxDiscount: null, minOrderValue: 200_000 },
+        { code: 'PAWJOY10', name: 'Giảm 10% (tối đa 50.000đ) cho đơn từ 100.000đ', type: 'percent' as const, value: 10, maxDiscount: 50_000, minOrderValue: 100_000 },
+        { code: 'GIAM30K', name: 'Giảm 30.000đ cho đơn từ 300.000đ', type: 'fixed' as const, value: 30_000, maxDiscount: null, minOrderValue: 300_000 },
+      ].map((p) => ({ ...p, startsAt, endsAt })),
+    )
+    .orIgnore()
+    .execute();
 }
 
 async function seedDemoOrders(ds: DataSource, customer: User): Promise<void> {
@@ -147,9 +165,11 @@ async function main(): Promise<void> {
     if (!adminPassword) throw new Error('Production yêu cầu đặt SEED_ADMIN_PASSWORD');
     await upsertUser(ds, { email: 'admin@pawjoy.vn', fullName: 'Quản trị PawJoy', phone: null, password: adminPassword, role: 'admin' });
     await seedCatalog(ds);
+    await seedPromotions(ds);
     if (!env.isProduction) {
       const customer = await upsertUser(ds, { email: 'khach@pawjoy.vn', fullName: 'Nguyễn Minh Anh', phone: '0905123456', password: 'Khach@12345', role: 'customer' });
       await seedDemoOrders(ds, customer);
+      await upsertUser(ds, { email: 'staff@pawjoy.vn', fullName: 'Nhân viên tư vấn', phone: null, password: 'Staff@12345', role: 'staff' });
     }
     console.log('Seed hoàn tất.');
   } finally {

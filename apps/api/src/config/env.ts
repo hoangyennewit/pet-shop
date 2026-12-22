@@ -24,6 +24,19 @@ const rawSchema = z.object({
   THROTTLE_LIMIT: z.coerce.number().int().min(1).default(120),
   AUTH_THROTTLE_LIMIT: z.coerce.number().int().min(1).default(20),
   MIGRATIONS_RUN: boolFromString.default(true),
+  // Tùy chọn: để trống thì chức năng tương ứng tắt, phần còn lại vẫn chạy.
+  GOOGLE_CLIENT_IDS: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().optional(),
+  BANK_ID: z.string().optional(),
+  BANK_ACCOUNT_NO: z.string().optional(),
+  BANK_ACCOUNT_NAME: z.string().optional(),
+  PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+  ZALOPAY_APP_ID: z.string().optional(),
+  ZALOPAY_KEY1: z.string().optional(),
+  ZALOPAY_KEY2: z.string().optional(),
+  ZALOPAY_ENDPOINT: z.string().optional(),
+  ZALOPAY_CALLBACK_URL: z.string().optional(),
 });
 
 export interface Env {
@@ -41,6 +54,11 @@ export interface Env {
   throttleLimit: number;
   authThrottleLimit: number;
   migrationsRun: boolean;
+  googleClientIds: string[];
+  gemini: { apiKey?: string; model: string };
+  bank: { id: string; accountNo: string; accountName: string } | null;
+  paymentWebhookSecret?: string;
+  zalopay: { appId: number; key1: string; key2: string; endpoint: string; callbackUrl?: string } | null;
 }
 
 /** Đọc + kiểm tra biến môi trường. Thiếu biến bắt buộc ở production thì ném lỗi ngay (fail fast). */
@@ -72,6 +90,23 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throttleLimit: e.THROTTLE_LIMIT,
     authThrottleLimit: e.AUTH_THROTTLE_LIMIT,
     migrationsRun: e.MIGRATIONS_RUN,
+    googleClientIds: (e.GOOGLE_CLIENT_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean),
+    gemini: { apiKey: e.GEMINI_API_KEY || undefined, model: e.GEMINI_MODEL || 'gemini-2.5-flash' },
+    bank:
+      e.BANK_ID && e.BANK_ACCOUNT_NO && e.BANK_ACCOUNT_NAME
+        ? { id: e.BANK_ID, accountNo: e.BANK_ACCOUNT_NO, accountName: e.BANK_ACCOUNT_NAME }
+        : null,
+    paymentWebhookSecret: e.PAYMENT_WEBHOOK_SECRET || undefined,
+    zalopay:
+      e.ZALOPAY_APP_ID && e.ZALOPAY_KEY1 && e.ZALOPAY_KEY2
+        ? {
+            appId: Number(e.ZALOPAY_APP_ID),
+            key1: e.ZALOPAY_KEY1,
+            key2: e.ZALOPAY_KEY2,
+            endpoint: (e.ZALOPAY_ENDPOINT || 'https://sb-openapi.zalopay.vn/v2').replace(/\/+$/, ''),
+            callbackUrl: e.ZALOPAY_CALLBACK_URL || undefined,
+          }
+        : null,
   };
 }
 

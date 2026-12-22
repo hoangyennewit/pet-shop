@@ -11,7 +11,7 @@ import { Input, Select } from "@/components/ui/Input";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { variantAvailable } from "@/features/catalog/lib";
-import { addressApi, orderApi } from "@/lib/api/endpoints";
+import { addressApi, orderApi, promotionApi } from "@/lib/api/endpoints";
 import { useAsync } from "@/lib/use-async";
 import { errorMessage, fieldErrorsFromApi, isApiError, type FieldErrors } from "@/lib/errors";
 import { formatVND } from "@/lib/format";
@@ -21,7 +21,8 @@ import { OrderSummary } from "./OrderSummary";
 import { useCartLines } from "./useCartLines";
 
 const PAYMENTS: { value: PaymentMethod; label: string; icon: string; hint: string }[] = [
-  { value: "bank_transfer", label: "Chuyển khoản trước", icon: "💳", hint: "Cửa hàng sẽ liên hệ xác nhận thông tin chuyển khoản." },
+  { value: "bank_transfer", label: "Chuyển khoản trước", icon: "💳", hint: "Quét mã QR ở trang đơn hàng sau khi đặt." },
+  { value: "zalopay", label: "Ví ZaloPay", icon: "📱", hint: "Đặt hàng xong, bấm thanh toán để chuyển sang ZaloPay." },
   { value: "cod", label: "Nhận hàng thanh toán", icon: "📦", hint: "Thanh toán tiền mặt cho nhân viên giao hàng." },
 ];
 
@@ -36,6 +37,8 @@ export function CheckoutView() {
   const [busy, setBusy] = useState(false);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const saved = useAsync((signal) => addressApi.list({ signal }).catch(() => []), "checkout-addresses").data ?? [];
+  const vouchers = useAsync((signal) => promotionApi.active({ signal }).catch(() => []), "checkout-vouchers").data ?? [];
+  const [voucherCode, setVoucherCode] = useState("");
   const picked = saved.find((a) => a.id === (pickedId ?? saved.find((x) => x.isDefault)?.id));
 
   if (items.length === 0 && !busy) {
@@ -57,7 +60,11 @@ export function CheckoutView() {
 
   const buyable = lines.filter((l) => variantAvailable(l.variant) && (l.variant.stock === null || l.item.quantity <= l.variant.stock));
   const skipped = lines.length - buyable.length;
-  const totals = calcOrderTotals(buyable.map((l) => ({ unitPrice: l.variant.price, quantity: l.item.quantity })));
+  const priceLines = buyable.map((l) => ({ unitPrice: l.variant.price, quantity: l.item.quantity }));
+  const base = calcOrderTotals(priceLines);
+  // Giỏ đổi làm đơn không còn đủ điều kiện thì tự bỏ mã.
+  const voucher = vouchers.find((v) => v.code === voucherCode && base.subtotal >= v.minOrderValue);
+  const totals = calcOrderTotals(priceLines, voucher);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -69,6 +76,7 @@ export function CheckoutView() {
       recipient: { name: fd.get("name"), phone: fd.get("phone"), address: fd.get("address"), lat: place?.lat, lng: place?.lng },
       paymentMethod: payment,
       note: note || undefined,
+      voucherCode: voucher?.code,
     });
     if (!parsed.success) {
       const fe: FieldErrors = {};
@@ -143,6 +151,16 @@ export function CheckoutView() {
               </li>
             ))}
           </ul>
+          {vouchers.length > 0 && (
+            <Select label="Mã giảm giá" className="w-full" value={voucher?.code ?? ""} onChange={(e) => setVoucherCode(e.target.value)}>
+              <option value="">Không dùng mã</option>
+              {vouchers.map((v) => (
+                <option key={v.code} value={v.code} disabled={base.subtotal < v.minOrderValue}>
+                  {v.code} — {v.name}
+                </option>
+              ))}
+            </Select>
+          )}
           <OrderSummary {...totals} />
           <fieldset className="space-y-2">
             <legend className="mb-1 text-sm font-semibold">Phương thức thanh toán</legend>

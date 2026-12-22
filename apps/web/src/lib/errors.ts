@@ -15,7 +15,12 @@ const MESSAGES: Record<string, string> = {
   PRODUCT_NOT_FOUND: "Không tìm thấy sản phẩm.",
   ADDRESS_LIMIT: "Bạn chỉ lưu được tối đa 10 địa chỉ.",
   PRODUCT_HAS_ORDERS: "Sản phẩm đã có trong đơn hàng nên không thể xóa. Hãy chuyển sang trạng thái ẩn.",
+  CATEGORY_EXISTS: "Danh mục này đã tồn tại.",
+  CATEGORY_IN_USE: "Danh mục đang có sản phẩm nên không thể xóa.",
   PRODUCT_CONFLICT: "Tên phân loại hoặc đường dẫn sản phẩm bị trùng.",
+  GOOGLE_UNAVAILABLE: "Cửa hàng chưa bật đăng nhập Google.",
+  ZALOPAY_UNAVAILABLE: "Cửa hàng chưa bật thanh toán ZaloPay.",
+  ZALOPAY_ERROR: "Không tạo được giao dịch ZaloPay. Vui lòng thử lại.",
   FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
 };
 

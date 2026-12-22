@@ -15,6 +15,10 @@ import { MailModule } from './modules/mail/mail.module.js';
 import { NotificationModule } from './modules/notification/notification.module.js';
 import { OrderModule } from './modules/order/order.module.js';
 import { UserModule } from './modules/user/user.module.js';
+import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
+import { PaymentModule } from './modules/payment/payment.module.js';
+import { PromotionModule } from './modules/promotion/promotion.module.js';
+import { SupportModule } from './modules/support/support.module.js';
 
 @Module({
   imports: [
@@ -32,6 +36,10 @@ import { UserModule } from './modules/user/user.module.js';
     NotificationModule,
     OrderModule,
     AdminModule,
+    PaymentModule,
+    PromotionModule,
+    SupportModule,
+    ChatbotModule,
   ],
   controllers: [HealthController],
   providers: [

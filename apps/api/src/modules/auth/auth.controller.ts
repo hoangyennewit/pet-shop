@@ -3,6 +3,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Response } from 'express';
 import {
   forgotPasswordSchema,
+  googleLoginSchema,
+  type GoogleLoginInput,
   loginSchema,
   registerSchema,
   resendOtpSchema,
@@ -74,6 +76,12 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body(zod(loginSchema)) body: LoginInput, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
     return this.respond(res, await this.auth.login(body));
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  async google(@Body(zod(googleLoginSchema)) body: GoogleLoginInput, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
+    return this.respond(res, await this.auth.googleLogin(body.idToken));
   }
 
   @Post('refresh')
