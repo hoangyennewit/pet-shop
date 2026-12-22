@@ -2,13 +2,26 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { SEARCH_CONSTANTS } from '../search.constants.js';
-import { SearchQuery } from '../interfaces/search-query.interface.js';
-import {
+import type { SearchQuery } from '../interfaces/search-query.interface.js';
+import type {
   SearchProductItem,
   SearchResult,
 } from '../interfaces/search-result.interface.js';
-import { SearchFacets } from '../interfaces/facet.interface.js';
+import type { SearchFacets } from '../interfaces/facet.interface.js';
 import { QueryNormalizer } from '../utils/query-normalizer.js';
+
+type Synonym = { group_key: string; term_norm: string };
+type QueryGroup = {
+  term: string;
+  terms: string[];
+  scope: 'pet' | 'catalog' | 'full';
+};
+type SearchRows = {
+  items: Record<string, any>[];
+  total: number;
+  match_type: string;
+  facets: SearchFacets;
+};
 
 @Injectable()
 export class PostgresSearchEngine {
@@ -16,246 +29,311 @@ export class PostgresSearchEngine {
 
   async search(query: SearchQuery): Promise<SearchResult> {
     const normalizedQuery = QueryNormalizer.normalize(query.query);
+    if (!normalizedQuery) {
+      return {
+        query: query.query, normalizedQuery, items: [], total: 0,
+        page: query.page, limit: query.limit, totalPages: 0,
+        matchType: 'NONE', fallbackUsed: false,
+        facets: { categories: [], brands: [], petTypes: [] },
+      };
+    }
 
-    const offset = (query.page - 1) * query.limit;
+    const synonyms: Synonym[] = await this.dataSource.query(
+      'SELECT group_key, term_norm FROM search_synonyms WHERE term_norm <> $1',
+      [''],
+    );
+    let groups = this.buildGroups(normalizedQuery, synonyms);
+    let result = await this.runSearch(query, normalizedQuery, groups);
+    let correctedQuery: string | undefined;
 
-    const params: unknown[] = [
-      normalizedQuery,
-      query.categoryId ?? null,
-      query.categorySlug ?? null,
-      query.brandId ?? null,
-      query.brandSlug ?? null,
-      query.petTypeId ?? null,
-      query.petTypeSlug ?? null,
-      query.minPrice ?? null,
-      query.maxPrice ?? null,
-      query.inStock ?? null,
-      SEARCH_CONSTANTS.SIMILARITY_THRESHOLD,
-      offset,
-      query.limit,
-    ];
+    // Chỉ thử sửa lỗi chính tả nếu không có kết quả trực tiếp.
+    if (result.total === 0) {
+      const corrected = await this.correct(groups);
+      if (corrected) {
+        groups = this.buildGroups(corrected, synonyms);
+        const retry = await this.runSearch(query, corrected, groups);
+        if (retry.total > 0) {
+          result = retry;
+          correctedQuery = corrected;
+        }
+      }
+    }
 
-    const candidateSql = `
-      WITH q AS (
-        SELECT
-          $1::text AS query_norm,
-          search_normalize($1::text) AS normalized
-      ),
-      synonym_terms AS (
-        SELECT DISTINCT search_normalize(s.term) AS term_norm
-        FROM search_synonyms s
-        WHERE s.group_key IN (
-          SELECT DISTINCT s2.group_key
-          FROM search_synonyms s2, q
-          WHERE s2.term_norm = q.normalized
-        )
-      ),
-      corrected AS (
-        SELECT v.word, v.display
-        FROM search_vocabulary v, q
-        WHERE v.word % q.normalized
-          AND similarity(v.word, q.normalized) >= $11
-        ORDER BY similarity(v.word, q.normalized) DESC, v.freq DESC
+    const items = result.items.map((row): SearchProductItem => ({
+      productId: row.product_id,
+      slug: row.slug,
+      name: row.name,
+      categoryId: row.category_id,
+      categoryName: row.category_name,
+      categorySlug: row.category_slug,
+      categoryPathIds: row.category_path_ids,
+      categoryPathSlugs: row.category_path_slugs,
+      categoryNorm: row.category_norm,
+      brandId: row.brand_id,
+      brandName: row.brand_name,
+      brandSlug: row.brand_slug,
+      minPrice: Number(row.min_price),
+      maxPrice: Number(row.max_price),
+      inStock: row.in_stock,
+      thumbnailUrl: row.thumbnail_url,
+      avgRating: Number(row.avg_rating ?? 0),
+      reviewCount: Number(row.review_count ?? 0),
+      soldCount: Number(row.sold_count ?? 0),
+      petTypeIds: row.pet_type_ids,
+      petTypeSlugs: row.pet_type_slugs,
+      petTypeNames: row.pet_type_names,
+      nameNorm: row.name_norm,
+      searchText: row.search_text,
+      score: Number(row.score),
+      matchType: correctedQuery ? 'SIMILAR' : row.match_type,
+    }));
+
+    return {
+      query: query.query, normalizedQuery,
+      ...(correctedQuery ? { correctedQuery } : {}),
+      items,
+      total: result.total,
+      page: query.page,
+      limit: query.limit,
+      totalPages: Math.ceil(result.total / query.limit),
+      matchType: correctedQuery ? 'SIMILAR' : result.match_type,
+      fallbackUsed: false,
+      facets: result.facets,
+    };
+  }
+
+  /**
+   * Tách câu thành các ý, ưu tiên cụm đồng nghĩa dài nhất
+   * (ví dụ "wet food", "sữa tắm").
+   * Mỗi ý là OR giữa các cách gọi, các ý kết hợp bằng AND.
+   */
+  private buildGroups(normalized: string, synonyms: Synonym[]): QueryGroup[] {
+    const byTerm = new Map<string, Set<string>>();
+    const byKey = new Map<string, Set<string>>();
+    let maxWords = 1;
+    for (const s of synonyms) {
+      const term = s.term_norm;
+      if (!term) continue;
+      const keys = byTerm.get(term) ?? new Set<string>();
+      keys.add(s.group_key);
+      byTerm.set(term, keys);
+      const terms = byKey.get(s.group_key) ?? new Set<string>();
+      terms.add(term);
+      byKey.set(s.group_key, terms);
+      maxWords = Math.max(maxWords, term.split(' ').length);
+    }
+
+    const words = QueryNormalizer.tokenize(normalized);
+    const groups: QueryGroup[] = [];
+    const petKeys = new Set(['cho', 'meo']);
+    for (let i = 0; i < words.length;) {
+      // "cho" trong "sữa tắm cho mèo", "thức ăn cho chó" là giới từ.
+      if (words[i] === 'cho' && i + 1 < words.length &&
+          [...(byTerm.get(words[i + 1]!) ?? [])].some((key) => petKeys.has(key))) {
+        i++;
+        continue;
+      }
+
+      let term = words[i]!;
+      let width = 1;
+      for (let size = Math.min(maxWords, words.length - i); size >= 2; size--) {
+        const phrase = words.slice(i, i + size).join(' ');
+        if (byTerm.has(phrase)) {
+          term = phrase;
+          width = size;
+          break;
+        }
+      }
+
+      const keys = [...(byTerm.get(term) ?? [])];
+      const isPet = keys.some((key) => petKeys.has(key));
+      const selectedKeys = isPet ? keys.filter((key) => petKeys.has(key)) : keys;
+      const terms = new Set([term]);
+      for (const key of selectedKeys) {
+        for (const alternative of byKey.get(key) ?? []) terms.add(alternative);
+      }
+      groups.push({
+        term,
+        terms: [...terms],
+        scope: isPet ? 'pet' : keys.length ? 'catalog' : 'full',
+      });
+      i += width;
+    }
+
+    return groups;
+  }
+
+  /** Sửa từng từ chưa có trong từ điển; không sửa từ đã biết. */
+  private async correct(groups: QueryGroup[]): Promise<string | undefined> {
+    const unknown = [...new Set(groups.filter(
+      (g) => g.scope === 'full' && g.term.length >= 4,
+    ).map((g) => g.term))];
+    if (unknown.length === 0) return undefined;
+
+    // Ngưỡng chặt hơn tìm gợi ý, tránh đoán sai với từ nhập ngắn.
+    const rows: { original: string; word: string }[] = await this.dataSource.query(
+      `
+      SELECT t.original, best.word
+      FROM unnest($1::text[]) AS t(original)
+      CROSS JOIN LATERAL (
+        SELECT v.word
+        FROM search_vocabulary v
+        WHERE similarity(v.word, t.original) >= $2::real
+        ORDER BY similarity(v.word, t.original) DESC, v.freq DESC, v.word
         LIMIT 1
-      ),
-      candidates AS (
-        SELECT
-          d.*,
-          CASE
-            WHEN d.name_norm = q.normalized THEN 100
-            WHEN d.name_norm LIKE '%' || q.normalized || '%' THEN 90
-            WHEN d.search_text LIKE '%' || q.normalized || '%' THEN 80
-            WHEN d.search_text LIKE '%' || c.word || '%' THEN 75
-            WHEN d.search_text LIKE '%' || s.term_norm || '%' THEN 70
-            WHEN d.search_text % q.normalized THEN 60
-            WHEN d.category_norm LIKE '%' || q.normalized || '%' THEN 55
-            ELSE 0
-          END AS score,
-          CASE
-            WHEN d.name_norm = q.normalized THEN 'EXACT'
-            WHEN d.name_norm LIKE '%' || q.normalized || '%' THEN 'PARTIAL'
-            WHEN d.search_text LIKE '%' || q.normalized || '%' THEN 'PARTIAL'
-            WHEN d.search_text % q.normalized THEN 'SIMILAR'
-            WHEN d.category_norm LIKE '%' || q.normalized || '%' THEN 'CATEGORY'
-            ELSE 'SIMILAR'
-          END AS match_type
-        FROM product_search_docs d
-        CROSS JOIN q
-        LEFT JOIN corrected c ON true
-        LEFT JOIN synonym_terms s ON true
-        WHERE
-          (
-            d.search_text LIKE '%' || q.normalized || '%'
-            OR d.search_text % q.normalized
-            OR d.name_norm LIKE '%' || q.normalized || '%'
-            OR d.category_norm LIKE '%' || q.normalized || '%'
-            OR d.search_text LIKE '%' || c.word || '%'
-            OR d.search_text LIKE '%' || s.term_norm || '%'
-          )
-          AND ($2::uuid IS NULL OR $2 = ANY(d.category_path_ids))
-          AND ($3::text IS NULL OR $3 = ANY(d.category_path_slugs))
-          AND ($4::uuid IS NULL OR d.brand_id = $4)
-          AND ($5::text IS NULL OR d.brand_slug = $5)
-          AND ($6::uuid IS NULL OR $6 = ANY(d.pet_type_ids))
-          AND ($7::text IS NULL OR $7 = ANY(d.pet_type_slugs))
-          AND ($8::numeric IS NULL OR d.max_price >= $8)
-          AND ($9::numeric IS NULL OR d.min_price <= $9)
-          AND ($10::boolean IS NULL OR d.in_stock = $10)
-      ), ranked AS (
-        SELECT DISTINCT ON (product_id) * FROM candidates
-        WHERE score > 0
-        ORDER BY product_id, score DESC
-      )`;
+      ) best
+      WHERE best.word <> t.original
+      `,
+      [unknown, Math.max(0.45, SEARCH_CONSTANTS.TYPO_SIMILARITY_THRESHOLD)],
+    );
+    if (rows.length === 0) return undefined;
+    const changes = new Map(rows.map((row) => [row.original, row.word]));
+    return groups.map((g) => changes.get(g.term) ?? g.term).join(' ');
+  }
+
+  private async runSearch(query: SearchQuery, normalized: string, groups: QueryGroup[]): Promise<SearchRows> {
+    // Chỉ nội suy những biểu thức ORDER BY được khai báo cố định.
     const sort = query.sortBy === 'price_asc' ? 'min_price ASC, score DESC' :
       query.sortBy === 'price_desc' ? 'max_price DESC, score DESC' :
       query.sortBy === 'popular' ? 'sold_count DESC, score DESC' :
       query.sortBy === 'newest' ? 'created_at DESC, score DESC' :
       'score DESC, sold_count DESC, avg_rating DESC';
-    const result = await this.dataSource.query(
-      `${candidateSql} SELECT * FROM ranked ORDER BY ${sort}, product_id OFFSET $12 LIMIT $13`, params);
-    const countResult = await this.dataSource.query(
-      `${candidateSql} SELECT COUNT(*)::int AS total FROM ranked`, params.slice(0,11));
 
-    const items: SearchProductItem[] = result.map((row: any) => ({
-      productId: row.product_id,
-      slug: row.slug,
-      name: row.name,
-
-      categoryId: row.category_id,
-      categoryName: row.category_name,
-      categorySlug: row.category_slug,
-
-      categoryPathIds: row.category_path_ids,
-      categoryPathSlugs: row.category_path_slugs,
-      categoryNorm: row.category_norm,
-
-      brandId: row.brand_id,
-      brandName: row.brand_name,
-      brandSlug: row.brand_slug,
-
-      minPrice: Number(row.min_price),
-      maxPrice: Number(row.max_price),
-      inStock: row.in_stock,
-
-      thumbnailUrl: row.thumbnail_url,
-
-      avgRating: Number(row.avg_rating ?? 0),
-      reviewCount: Number(row.review_count ?? 0),
-      soldCount: Number(row.sold_count ?? 0),
-
-      petTypeIds: row.pet_type_ids,
-      petTypeSlugs: row.pet_type_slugs,
-      petTypeNames: row.pet_type_names,
-
-      nameNorm: row.name_norm,
-      searchText: row.search_text,
-
-      score: Number(row.score),
-      matchType: row.match_type,
-    }));
-
-    const total = Number(countResult[0]?.total ?? 0);
-
-    return {
-      query: query.query,
-      normalizedQuery,
-      items,
-      total,
-      page: query.page,
-      limit: query.limit,
-      totalPages: Math.ceil(total / query.limit),
-      matchType: items[0]?.matchType ?? 'NONE',
-      fallbackUsed: false,
-      facets: await this.getFacets(normalizedQuery),
-    };
+    const [result]: SearchRows[] = await this.dataSource.query(
+      `
+      WITH query_groups AS (
+        SELECT *
+        FROM jsonb_to_recordset($1::jsonb)
+          AS g(term text, terms text[], scope text)
+      ), documents AS (
+        SELECT d.*,
+          ' ' || COALESCE(d.name_norm, '') || ' ' AS name_words,
+          ' ' || COALESCE(d.category_norm, '') || ' ' AS category_words,
+          ' ' || COALESCE(search_normalize(d.brand_name), '') || ' ' AS brand_words,
+          ' ' || COALESCE(search_normalize(d.slug), '') || ' ' AS slug_words,
+          ' ' || COALESCE(d.search_text, '') || ' ' AS full_words
+        FROM product_search_docs d
+        WHERE ($3::uuid IS NULL OR $3 = ANY(d.category_path_ids))
+          AND ($4::text IS NULL OR $4 = ANY(d.category_path_slugs))
+          AND ($5::uuid IS NULL OR d.brand_id = $5)
+          AND ($6::text IS NULL OR d.brand_slug = $6)
+          AND ($7::uuid IS NULL OR $7 = ANY(d.pet_type_ids))
+          AND ($8::text IS NULL OR $8 = ANY(d.pet_type_slugs))
+          AND ($9::numeric IS NULL OR d.max_price >= $9)
+          AND ($10::numeric IS NULL OR d.min_price <= $10)
+          AND ($11::boolean IS NULL OR d.in_stock = $11)
+      ), ranked AS (
+        SELECT d.*,
+          CASE
+            WHEN d.name_norm = $2::text THEN 100
+            WHEN strpos(d.name_words, ' ' || $2::text || ' ') > 0 THEN 96
+            ELSE ROUND(matched.average_score, 2)
+          END AS score,
+          CASE
+            WHEN d.name_norm = $2::text THEN 'EXACT'
+            WHEN strpos(d.name_words, ' ' || $2::text || ' ') > 0 THEN 'PARTIAL'
+            WHEN strpos(d.category_words, ' ' || $2::text || ' ') > 0 THEN 'CATEGORY'
+            WHEN strpos(d.full_words, ' ' || $2::text || ' ') > 0 THEN 'PARTIAL'
+            ELSE 'SIMILAR'
+          END AS match_type
+        FROM documents d
+        CROSS JOIN LATERAL (
+          SELECT COUNT(*) AS group_count,
+                 MIN(hit.score) AS min_score,
+                 AVG(hit.score) AS average_score
+          FROM query_groups g
+          CROSS JOIN LATERAL (
+            SELECT COALESCE(MAX(CASE
+              -- Loài thú cưng chỉ khớp dimension, không nhầm "cho mèo" với chó.
+              WHEN g.scope = 'pet' THEN
+                CASE WHEN EXISTS (
+                  SELECT 1 FROM unnest(d.pet_type_names || d.pet_type_slugs) AS p(value)
+                  WHERE search_normalize(p.value) = a.term
+                ) THEN CASE WHEN a.term = g.term THEN 93 ELSE 87 END ELSE 0 END
+              WHEN strpos(d.name_words, ' ' || a.term || ' ') > 0
+                THEN CASE WHEN a.term = g.term THEN 94 ELSE 89 END
+              WHEN strpos(d.category_words, ' ' || a.term || ' ') > 0
+                THEN CASE WHEN a.term = g.term THEN 91 ELSE 86 END
+              WHEN strpos(d.brand_words, ' ' || a.term || ' ') > 0
+                THEN CASE WHEN a.term = g.term THEN 90 ELSE 85 END
+              WHEN strpos(d.slug_words, ' ' || a.term || ' ') > 0
+                THEN CASE WHEN a.term = g.term THEN 84 ELSE 79 END
+              -- Không mở rộng từ đồng nghĩa vào mô tả chung, hướng dẫn hay phí ship.
+              WHEN g.scope = 'full' AND strpos(d.full_words, ' ' || a.term || ' ') > 0
+                THEN 68
+              ELSE 0
+            END), 0) AS score
+            FROM unnest(g.terms) AS a(term)
+          ) hit
+        ) matched
+        WHERE matched.group_count > 0 AND matched.min_score > 0
+      ), page_rows AS (
+        SELECT * FROM ranked
+        ORDER BY ${sort}, product_id
+        OFFSET $12::int LIMIT $13::int
+      ), category_facets AS (
+        SELECT category_id AS id, category_name AS name, category_slug AS slug,
+               COUNT(*)::int AS count
+        FROM ranked WHERE category_id IS NOT NULL
+        GROUP BY category_id, category_name, category_slug
+      ), brand_facets AS (
+        SELECT brand_id AS id, brand_name AS name, brand_slug AS slug, COUNT(*)::int AS count
+        FROM ranked WHERE brand_id IS NOT NULL AND brand_slug IS NOT NULL
+        GROUP BY brand_id, brand_name, brand_slug
+      ), pet_facets AS (
+        SELECT p.id, p.name, p.slug, COUNT(DISTINCT r.product_id)::int AS count
+        FROM ranked r
+        CROSS JOIN LATERAL unnest(r.pet_type_ids, r.pet_type_names, r.pet_type_slugs)
+          AS p(id, name, slug)
+        WHERE p.id IS NOT NULL
+        GROUP BY p.id, p.name, p.slug
+      )
+      SELECT
+        (SELECT COUNT(*)::int FROM ranked) AS total,
+        COALESCE((SELECT match_type FROM ranked ORDER BY score DESC, product_id LIMIT 1), 'NONE') AS match_type,
+        COALESCE((
+          SELECT jsonb_agg(
+            to_jsonb(p) - ARRAY['name_words','category_words','brand_words','slug_words','full_words']
+            ORDER BY ${sort}, product_id
+          ) FROM page_rows p
+        ), '[]'::jsonb) AS items,
+        jsonb_build_object(
+          'categories', COALESCE((SELECT jsonb_agg(c ORDER BY count DESC, name) FROM category_facets c), '[]'::jsonb),
+          'brands', COALESCE((SELECT jsonb_agg(b ORDER BY count DESC, name) FROM brand_facets b), '[]'::jsonb),
+          'petTypes', COALESCE((SELECT jsonb_agg(p ORDER BY count DESC, name) FROM pet_facets p), '[]'::jsonb)
+        ) AS facets
+      `,
+      [
+        JSON.stringify(groups), normalized,
+        query.categoryId ?? null, query.categorySlug ?? null,
+        query.brandId ?? null, query.brandSlug ?? null,
+        query.petTypeId ?? null, query.petTypeSlug ?? null,
+        query.minPrice ?? null, query.maxPrice ?? null, query.inStock ?? null,
+        (query.page - 1) * query.limit, query.limit,
+      ],
+    );
+    return result!;
   }
 
   async suggest(query: string, limit = 8): Promise<string[]> {
     const normalized = QueryNormalizer.normalize(query);
-
-    if (!normalized) {
-      return [];
-    }
-
-    const rows = await this.dataSource.query(
+    if (!normalized) return [];
+    const rows: { display: string }[] = await this.dataSource.query(
       `
-      WITH q AS (
-        SELECT search_normalize($1::text) AS normalized
-      )
-      SELECT display
-      FROM search_vocabulary, q
-      WHERE word LIKE q.normalized || '%'
-         OR word % q.normalized
-      ORDER BY
-        CASE WHEN word LIKE q.normalized || '%' THEN 0 ELSE 1 END,
-        similarity(word, q.normalized) DESC,
-        freq DESC
-      LIMIT $2
+      SELECT display FROM search_vocabulary
+      WHERE word LIKE $1::text || '%'
+         OR (char_length($1::text) >= 3 AND similarity(word, $1::text) >= $3::real)
+      ORDER BY CASE WHEN word LIKE $1::text || '%' THEN 0 ELSE 1 END,
+        similarity(word, $1::text) DESC, freq DESC, word
+      LIMIT $2::int
       `,
-      [normalized, limit],
+      [normalized, Math.max(1, Math.min(20, limit)), SEARCH_CONSTANTS.TYPO_SIMILARITY_THRESHOLD],
     );
-
-    return rows.map((row: any) => row.display);
+    return rows.map((row) => row.display);
   }
 
+  /** Giữ phương thức cũ cho các nơi khác muốn lấy facet riêng. */
   async getFacets(query: string): Promise<SearchFacets> {
-    const rows = await this.dataSource.query(
-      `
-      SELECT category_id, category_name, category_slug,
-             brand_id, brand_name, brand_slug,
-             pet_type_ids, pet_type_names
-      FROM product_search_docs
-      WHERE search_text LIKE '%' || search_normalize($1) || '%'
-         OR search_text % search_normalize($1)
-      LIMIT 500
-      `,
-      [query],
-    );
-
-    const categoryMap = new Map<string, any>();
-    const brandMap = new Map<string, any>();
-    const petMap = new Map<string, any>();
-
-    for (const row of rows) {
-      if (row.category_id) {
-        const item = categoryMap.get(row.category_id) ?? {
-          id: row.category_id,
-          name: row.category_name,
-          slug: row.category_slug,
-          count: 0,
-        };
-        item.count++;
-        categoryMap.set(row.category_id, item);
-      }
-
-      if (row.brand_id) {
-        const item = brandMap.get(row.brand_id) ?? {
-          id: row.brand_id,
-          name: row.brand_name,
-          slug: row.brand_slug,
-          count: 0,
-        };
-        item.count++;
-        brandMap.set(row.brand_id, item);
-      }
-
-      for (let i = 0; i < (row.pet_type_ids ?? []).length; i++) {
-        const id = row.pet_type_ids[i];
-        const item = petMap.get(id) ?? {
-          id,
-          name: row.pet_type_names[i],
-          slug: id,
-          count: 0,
-        };
-        item.count++;
-        petMap.set(id, item);
-      }
-    }
-
-    return {
-      categories: [...categoryMap.values()],
-      brands: [...brandMap.values()],
-      petTypes: [...petMap.values()],
-    };
+    return (await this.search({ query, page: 1, limit: 1 })).facets;
   }
 }
