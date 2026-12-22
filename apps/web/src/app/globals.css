@@ -3,6 +3,8 @@
 :root {
   --background: #ffffff;
   --foreground: #1f2937;
+
+  /* PawJoy Design System */
   --pawjoy-primary: #f97316;
   --pawjoy-primary-hover: #ea580c;
   --pawjoy-primary-soft: #fff3e8;
@@ -14,11 +16,24 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
+  /* HEAD: Primary colors */
   --color-primary: var(--pawjoy-primary);
   --color-primary-hover: var(--pawjoy-primary-hover);
   --color-primary-soft: var(--pawjoy-primary-soft);
   --color-price: var(--pawjoy-price);
-  --font-sans: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
+
+  /* Incoming: Brand colors */
+  --color-brand: #ff6f0a;
+  --color-brand-soft: #ffa14f;
+  --color-brand-tint: #ffe9d2;
+  --color-brand-cream: #fffaf3;
+
+  /* Typography */
+  --font-sans: var(
+    --font-be-vietnam-pro,
+    var(--font-inter, ui-sans-serif)
+  ), system-ui, sans-serif;
 }
 
 * {
@@ -28,7 +43,10 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-be-vietnam-pro), "Segoe UI", Arial, sans-serif;
+  font-family: var(
+    --font-be-vietnam-pro,
+    var(--font-inter, "Segoe UI")
+  ), Arial, Helvetica, sans-serif;
 }
 
 /* Custom subtle scrollbars */
@@ -44,4 +62,21 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #9ca3af;
+}
+
+/* Accessibility: Focus indicator */
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* Leaflet: Giữ bản đồ dưới header sticky/dropdown */
+.leaflet-container {
+  z-index: 0;
+  font-family: inherit;
+}
+
+.pj-marker {
+  background: transparent;
+  border: 0;
 }

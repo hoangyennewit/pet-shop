@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { AdminDashboard } from "@/features/admin/AdminDashboard";
 
-export default function AdminIndexPage() {
-  redirect("/admin/products");
+export const metadata: Metadata = {
+  title: "Tổng quan | Quản trị PawJoy",
+};
+
+export default function AdminPage() {
+  return <AdminDashboard />;
 }
