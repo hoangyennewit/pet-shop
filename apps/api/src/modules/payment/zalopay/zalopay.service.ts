@@ -36,6 +36,9 @@ export class ZaloPayService {
   // ---------------------------------------------------------------------------
   async createPayment(orderId: string, actor: OrderActor): Promise<ZaloPayPaymentLink> {
     const payment = await this.findOwnedPayment(orderId, actor);
+    if (payment.orderStatus !== 'pending') {
+      throw new ConflictException('Đơn hàng không còn ở trạng thái chờ xác nhận');
+    }
     if (payment.status !== PaymentStatus.PENDING) {
       throw new ConflictException('Đơn này không còn ở trạng thái chờ thanh toán');
     }
@@ -66,7 +69,14 @@ export class ZaloPayService {
   // ---------------------------------------------------------------------------
   async handleCallback(dto: ZaloPayCallbackDto): Promise<ZaloPayCallbackResponse> {
     // Chữ ký sai chỉ bị từ chối, tuyệt đối không đổi trạng thái thanh toán
-    if (!this.client.verifyCallbackMac(dto.data, dto.mac)) {
+    let validMac = false;
+    try {
+      validMac = this.client.verifyCallbackMac(dto.data, dto.mac);
+    } catch (err) {
+      this.logger.error('Không thể xác minh MAC ZaloPay', err instanceof Error ? err.message : undefined);
+      return { return_code: 0, return_message: 'config error' };
+    }
+    if (!validMac) {
       this.logger.warn('Callback ZaloPay có chữ ký không hợp lệ');
       return { return_code: -1, return_message: 'mac not equal' };
     }

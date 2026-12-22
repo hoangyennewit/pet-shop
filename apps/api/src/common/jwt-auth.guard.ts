@@ -6,6 +6,7 @@ import { IS_PUBLIC_KEY, type AuthedRequest } from './auth.js';
 import { forbidden, unauthorized } from './errors.js';
 import { verifyAccessToken } from './utils/jwt.js';
 import { User } from '../database/entities.js';
+import { ACCESS_COOKIE_NAME } from '../modules/auth/auth.constants.js';
 
 /** Guard toàn cục: mọi route cần Bearer access token hợp lệ, trừ route gắn @Public(). */
 @Injectable()
@@ -19,7 +20,9 @@ export class JwtAuthGuard implements CanActivate {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [ctx.getHandler(), ctx.getClass()]);
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const header = req.headers.authorization ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const bearer = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const cookieToken = (req.cookies as Record<string, string> | undefined)?.[ACCESS_COOKIE_NAME] ?? '';
+    const token = bearer || cookieToken;
 
     const userId = token ? await verifyAccessToken(token) : null;
     if (!userId) {

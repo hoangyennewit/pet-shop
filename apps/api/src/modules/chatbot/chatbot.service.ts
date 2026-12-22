@@ -43,7 +43,7 @@ interface IntentAnalysis {
 @Injectable()
 export class ChatbotService {
   private readonly logger = new Logger(ChatbotService.name);
-  private readonly ai: GoogleGenAI;
+  private readonly ai: GoogleGenAI | null;
   private readonly model: string;
   private readonly shopName: string;
 
@@ -51,13 +51,22 @@ export class ChatbotService {
     private readonly config: ConfigService,
     // private readonly productsService: ProductsService,
   ) {
-    this.ai = new GoogleGenAI({ apiKey: this.config.getOrThrow('GEMINI_API_KEY') });
+    const apiKey = this.config.get<string>('GEMINI_API_KEY');
+    this.ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
     this.model = this.config.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
     this.shopName = this.config.get('SHOP_NAME') ?? 'Pet Shop';
   }
 
   /* ---------- Entry point ---------- */
   async chat(message: string, history: ChatHistoryItem[] = []): Promise<ChatResult> {
+    if (!this.ai) {
+      return {
+        reply: 'Tính năng tư vấn AI hiện chưa được kích hoạt. Bạn vui lòng liên hệ trực tiếp cửa hàng để được hỗ trợ nhé.',
+        mode: 'GENERAL',
+        products: [],
+      };
+    }
+
     const recentHistory = history.slice(-10); // giới hạn ngữ cảnh để tiết kiệm token
 
     try {
@@ -115,7 +124,7 @@ export class ChatbotService {
     message: string,
     history: ChatHistoryItem[],
   ): Promise<IntentAnalysis> {
-    const response = await this.ai.models.generateContent({
+    const response = await this.ai!.models.generateContent({
       model: this.model,
       contents: [...this.toContents(history), { role: 'user', parts: [{ text: message }] }],
       config: {
@@ -198,7 +207,7 @@ Phân tích tin nhắn mới nhất (có xét ngữ cảnh hội thoại) và tr
     message: string,
     history: ChatHistoryItem[],
   ): Promise<string> {
-    const response = await this.ai.models.generateContent({
+    const response = await this.ai!.models.generateContent({
       model: this.model,
       contents: [...this.toContents(history), { role: 'user', parts: [{ text: message }] }],
       config: { systemInstruction, temperature: 0.5, maxOutputTokens: 1024 },

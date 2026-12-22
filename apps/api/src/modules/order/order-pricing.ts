@@ -1,11 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from '@pet-shop/shared';
 import { PromotionRow } from './interfaces/promotion-row.js';
 
 const vnd = (n: number) => n.toLocaleString('vi-VN');
 
-export const DEFAULT_SHIPPING_FEE = 30000;
-export const DEFAULT_FREE_SHIP_THRESHOLD = 300000;
+export const DEFAULT_SHIPPING_FEE = SHIPPING_FEE;
+export const DEFAULT_FREE_SHIP_THRESHOLD = FREE_SHIPPING_THRESHOLD;
 
 export function calcShippingFee(subtotal: number, fee: number, freeFrom: number) {
   return subtotal >= freeFrom ? 0 : fee;

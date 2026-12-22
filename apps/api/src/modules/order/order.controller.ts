@@ -2,6 +2,7 @@ import {
   Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { phoneSchema } from '@pet-shop/shared';
 import { CurrentUser, type AuthUser } from '../../common/auth.js';
 import { zod } from '../../common/zod.pipe.js';
 import { PaymentMethod, SUPPORTED_PAYMENT_METHODS } from '../payment/entities/payment.enums.js';
@@ -16,7 +17,7 @@ const uuid = z.string().uuid();
 const legacyCartCheckoutSchema = z.object({
   shippingAddress: z.object({
     recipientName: z.string().trim().min(1).max(150),
-    phone: z.string().regex(/^(0|\+84)\d{9}$/),
+    phone: phoneSchema,
     address: z.string().trim().min(1).max(500),
   }),
   paymentMethod: z.nativeEnum(PaymentMethod).refine((method) => SUPPORTED_PAYMENT_METHODS.includes(method)),

@@ -4,7 +4,7 @@ import { PaymentMethod } from './entities/payment.enums.js';
 import { PaymentRow } from './interfaces/payment-row.interface.js';
 
 const SELECT_PAYMENT = `
-  SELECT p.id, p.order_id AS "orderId", o.code AS "orderCode", o."userId" AS "userId",
+  SELECT p.id, p.order_id AS "orderId", o.code AS "orderCode", o.status AS "orderStatus", o."userId" AS "userId",
          p.method, p.amount::float8 AS amount, p.status,
          p.transaction_id AS "transactionId", p.paid_at AS "paidAt"
     FROM payments p

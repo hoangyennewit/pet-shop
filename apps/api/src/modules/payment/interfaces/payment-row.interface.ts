@@ -4,6 +4,7 @@ export interface PaymentRow {
   id: string;
   orderId: string;
   orderCode: string;
+  orderStatus: string;
   userId: string;
   method: PaymentMethod;
   amount: number;

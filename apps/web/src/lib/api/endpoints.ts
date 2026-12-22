@@ -132,7 +132,28 @@ export const orderApi = {
   cancel: (id: string) => api.request<OrderDto>(`/orders/${id}/cancel`, { method: "POST" }),
 };
 
+export type PaymentInfoDto = {
+  paymentId: string;
+  orderId: string;
+  orderCode: string;
+  method: "COD" | "BANK_TRANSFER" | "ZALOPAY" | "VNPAY" | "MOMO";
+  amount: number;
+  status: "PENDING" | "PAID" | "FAILED" | "REFUNDED";
+  paidAt: string | null;
+  instruction: {
+    method: string;
+    amount: number;
+    qrUrl?: string;
+    bankId?: string;
+    accountNo?: string;
+    accountName?: string;
+    transferContent?: string;
+  } | null;
+};
+
 export const paymentApi = {
+  getByOrder: (orderId: string, o?: Opt) =>
+    api.request<PaymentInfoDto>(`/payments/orders/${encodeURIComponent(orderId)}`, o),
   createZaloPayPayment: (orderId: string) =>
     api.request<{ orderUrl: string }>(
       `/payments/zalopay/orders/${encodeURIComponent(orderId)}`,

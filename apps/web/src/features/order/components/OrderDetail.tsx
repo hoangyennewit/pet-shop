@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { PageSpinner } from "@/components/ui/Spinner";
-import { orderApi } from "@/lib/api/endpoints";
+import { orderApi, paymentApi } from "@/lib/api/endpoints";
 import { isApiError, errorMessage } from "@/lib/errors";
 import { formatDateTime, formatVND } from "@/lib/format";
 import { useAsync, usePolling } from "@/lib/use-async";
@@ -24,8 +24,10 @@ export const PAYMENT_LABEL: Record<(typeof PAYMENT_METHODS)[number], string> = {
 
 export function OrderDetail({ id }: { id: string }) {
   const { data: order, error, setData, silentReload } = useAsync((signal) => orderApi.get(id, { signal }), id);
+  const { data: paymentInfo } = useAsync((signal) => paymentApi.getByOrder(id, { signal }).catch(() => null), `payment-${id}`);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   // Đơn đang giao: làm mới vị trí định kỳ. Đơn khác: làm mới thưa hơn để bắt kịp đổi trạng thái.
   const live = order?.status === "shipping";
@@ -55,6 +57,18 @@ export function OrderDetail({ id }: { id: string }) {
     }
   }
 
+  async function payWithZaloPay() {
+    setPayBusy(true);
+    setActionError(null);
+    try {
+      const res = await paymentApi.createZaloPayPayment(id);
+      window.location.assign(res.orderUrl);
+    } catch (e) {
+      setActionError(errorMessage(e));
+      setPayBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -67,6 +81,36 @@ export function OrderDetail({ id }: { id: string }) {
       </div>
 
       {actionError && <Alert>{actionError}</Alert>}
+
+      {paymentInfo && paymentInfo.method !== "COD" && (
+        <section className="space-y-3 rounded-2xl border border-neutral-200 p-5">
+          <h2 className="text-lg font-bold">Thanh toán</h2>
+          {paymentInfo.status === "PAID" && (
+            <p className="text-sm font-semibold text-emerald-700">Đã thanh toán {formatVND(paymentInfo.amount)}.</p>
+          )}
+          {paymentInfo.status === "PENDING" && order.status === "pending" && paymentInfo.method === "BANK_TRANSFER" && (
+            paymentInfo.instruction?.qrUrl ? (
+              <div className="flex flex-wrap items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={paymentInfo.instruction.qrUrl} alt="Mã QR chuyển khoản" className="w-48 rounded-lg border" />
+                <div className="space-y-1 text-sm">
+                  <p>{paymentInfo.instruction.bankId} · {paymentInfo.instruction.accountNo}</p>
+                  <p>{paymentInfo.instruction.accountName}</p>
+                  <p>Số tiền: <strong>{formatVND(paymentInfo.amount)}</strong></p>
+                  <p>Nội dung: <strong>{paymentInfo.instruction.transferContent}</strong></p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-neutral-600">Cửa hàng sẽ liên hệ gửi thông tin chuyển khoản.</p>
+            )
+          )}
+          {paymentInfo.status === "PENDING" && order.status === "pending" && paymentInfo.method === "ZALOPAY" && (
+            <Button type="button" loading={payBusy} onClick={payWithZaloPay}>
+              Thanh toán {formatVND(paymentInfo.amount)} qua ZaloPay
+            </Button>
+          )}
+        </section>
+      )}
 
       <section id="theo-doi" className="scroll-mt-24 space-y-5 rounded-2xl border border-neutral-200 p-5">
         <div className="flex items-center justify-between">
@@ -103,6 +147,9 @@ export function OrderDetail({ id }: { id: string }) {
         <dl className="mt-3 space-y-1 border-t pt-3 text-sm">
           <div className="flex justify-between"><dt>Tạm tính</dt><dd>{formatVND(order.subtotal)}</dd></div>
           <div className="flex justify-between"><dt>Phí giao hàng</dt><dd>{order.shippingFee === 0 ? "Miễn phí" : formatVND(order.shippingFee)}</dd></div>
+          {"discountAmount" in order && Number(order.discountAmount) > 0 && (
+            <div className="flex justify-between text-emerald-700"><dt>Giảm giá</dt><dd>-{formatVND(Number(order.discountAmount))}</dd></div>
+          )}
           <div className="flex justify-between text-base font-bold"><dt>Tổng cộng</dt><dd className="text-brand">{formatVND(order.total)}</dd></div>
         </dl>
       </section>
