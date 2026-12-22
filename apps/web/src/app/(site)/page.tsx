@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ButtonLink } from "@/components/ui/Button";
 import { ProductGridSkeleton } from "@/components/ui/Skeleton";
-import { ProductCard } from "@/features/catalog/components/ProductCard";
+import { CatalogFilters } from "@/features/catalog/components/CatalogFilters";
+import { ProductListing } from "@/features/catalog/components/ProductListing";
 import { buildShopUrl, SPECIES_INFO } from "@/features/catalog/lib";
 import { SHOP_PAGE_SIZE } from "@/features/catalog/lib";
 import { getCategories, getFacets, getProducts } from "@/features/catalog/server";
@@ -17,7 +18,8 @@ export const metadata = { title: "PawJoy | Cửa hàng thú cưng" };
 async function Catalog() {
   // Chỉ lấy dữ liệu khi có request: lúc build (kể cả build Docker) API chưa chạy.
   await connection();
-  const [categories, products, facets] = await Promise.all([getCategories(), getProducts({ pageSize: SHOP_PAGE_SIZE }), getFacets()]);
+  const query = { pageSize: SHOP_PAGE_SIZE };
+  const [categories, products, facets] = await Promise.all([getCategories(), getProducts({ ...query, page: 1 }), getFacets()]);
   return (
     <>
       <QuickFinder categories={categories} ageStages={facets.ageStages} usageNeeds={facets.usageNeeds} />
@@ -45,16 +47,14 @@ async function Catalog() {
         </div>
       </section>
 
-      <section id="featured" className="space-y-4">
+      {/* Cùng bộ lọc, lưới sản phẩm và truy vấn với trang /shop để hai trang không bao giờ lệch nhau. */}
+      <section id="featured" className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-2xl font-extrabold text-brand">Sản phẩm mới</h2>
-          <ButtonLink href="/shop" variant="outline">Xem tất cả sản phẩm</ButtonLink>
+          <h2 className="text-2xl font-extrabold text-brand">Cửa hàng trực tuyến</h2>
+          <ButtonLink href="/shop" variant="outline">Mở trang cửa hàng</ButtonLink>
         </div>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {products.items.slice(0, 8).map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
-        </div>
+        <CatalogFilters categories={categories} facets={facets} current={{}} />
+        <ProductListing initial={products} query={query} />
       </section>
     </>
   );
@@ -62,7 +62,7 @@ async function Catalog() {
 
 export default function Home() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[1320px] space-y-8 px-4 py-6 sm:px-6">
       <BannerCarousel />
 
       <section className="grid items-center gap-6 rounded-3xl bg-brand px-6 py-10 pb-16 text-white sm:px-12 md:grid-cols-[1fr_auto]">
