@@ -1,6 +1,7 @@
 import type { CategoryDto, Paginated, ProductDto } from "@pet-shop/shared";
 import { cacheLife, cacheTag } from "next/cache";
 import type { ProductQuery } from "@/lib/api/endpoints";
+import type { SearchProductsOptions, SearchProductsResponse } from "@/features/search/api";
 
 // Dữ liệu catalog là công khai và dùng chung: lấy phía server, cache theo đối số (xem Cache Components).
 const BASE = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
@@ -27,6 +28,21 @@ export async function getProducts(query: ProductQuery): Promise<Paginated<Produc
   // cacheTag("catalog");
   const res = await get<Paginated<ProductDto>>("/products", { ...query });
   return res ?? { items: [], page: 1, pageSize: query.pageSize ?? 12, total: 0, totalPages: 0 };
+}
+
+export async function getSearchProducts(
+  query: string,
+  options: SearchProductsOptions,
+): Promise<SearchProductsResponse> {
+  const res = await get<SearchProductsResponse>("/search/products", { query, ...options });
+  return res ?? {
+    query,
+    items: [],
+    total: 0,
+    page: options.page ?? 1,
+    limit: options.limit ?? 12,
+    totalPages: 0,
+  };
 }
 
 export async function getProduct(slug: string): Promise<ProductDto | null> {

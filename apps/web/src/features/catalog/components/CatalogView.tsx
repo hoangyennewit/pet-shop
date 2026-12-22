@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
+import { SearchProductListing } from "@/features/search/SearchProductListing";
+import type { SearchProductsOptions } from "@/features/search/api";
 import { CategoryTile } from "./CategoryTile";
 import { CatalogFilters } from "./CatalogFilters";
 import { ProductListing } from "./ProductListing";
-import { getCategories, getProducts } from "../server";
+import { getCategories, getProducts, getSearchProducts } from "../server";
 import { buildShopUrl, isSpecies, SPECIES_INFO, type ShopFilters } from "../lib";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -19,11 +21,24 @@ export async function CatalogView({ species, category, searchParams }: { species
   if (category && !cat) notFound();
 
   const type = one(sp.type) === "product" || one(sp.type) === "service" ? one(sp.type) : undefined;
-  const sort = ["price_asc", "price_desc"].includes(one(sp.sort) ?? "") ? one(sp.sort) : undefined;
+  const sortValue = one(sp.sort);
+  const sort = sortValue === "price_asc" || sortValue === "price_desc" ? sortValue : undefined;
+  const searchSort: SearchProductsOptions["sortBy"] =
+    sortValue === "price_asc" || sortValue === "price_desc" || sortValue === "newest"
+    ? sortValue
+    : "relevance";
   const q = one(sp.q)?.trim().slice(0, 100) || undefined;
   const filters: ShopFilters = { species, category: cat?.slug, type, q, sort };
   const query = { species, category: cat?.slug, type, q, sort, pageSize: PAGE_SIZE };
-  const initial = await getProducts({ ...query, page: 1 });
+  const searchOptions = {
+    page: 1,
+    limit: PAGE_SIZE,
+    categorySlug: cat?.slug,
+    petTypeSlug: species,
+    sortBy: searchSort,
+  };
+  const initialSearch = q ? await getSearchProducts(q, searchOptions) : null;
+  const initial = initialSearch ? null : await getProducts({ ...query, page: 1 });
 
   const speciesName = species && isSpecies(species) ? SPECIES_INFO[species].name.toLowerCase() : null;
   const title = q
@@ -54,7 +69,11 @@ export async function CatalogView({ species, category, searchParams }: { species
       <div className="mt-6 mb-6">
         <CatalogFilters categories={categories} current={filters} />
       </div>
-      <ProductListing key={JSON.stringify(query)} initial={initial} query={query} />
+      {initialSearch ? (
+        <SearchProductListing key={JSON.stringify({ q, searchOptions })} initial={initialSearch} options={searchOptions} />
+      ) : (
+        initial && <ProductListing key={JSON.stringify(query)} initial={initial} query={query} />
+      )}
     </div>
   );
 }
