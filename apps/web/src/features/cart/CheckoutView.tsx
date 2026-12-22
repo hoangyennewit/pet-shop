@@ -11,7 +11,7 @@ import { Input, Select } from "@/components/ui/Input";
 import { PageSpinner } from "@/components/ui/Spinner";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { variantAvailable } from "@/features/catalog/lib";
-import { addressApi, orderApi } from "@/lib/api/endpoints";
+import { addressApi, orderApi, paymentApi } from "@/lib/api/endpoints";
 import { useAsync } from "@/lib/use-async";
 import { errorMessage, fieldErrorsFromApi, isApiError, type FieldErrors } from "@/lib/errors";
 import { formatVND } from "@/lib/format";
@@ -23,6 +23,7 @@ import { useCartLines } from "./useCartLines";
 const PAYMENTS: { value: PaymentMethod; label: string; icon: string; hint: string }[] = [
   { value: "bank_transfer", label: "Chuyển khoản trước", icon: "💳", hint: "Cửa hàng sẽ liên hệ xác nhận thông tin chuyển khoản." },
   { value: "cod", label: "Nhận hàng thanh toán", icon: "📦", hint: "Thanh toán tiền mặt cho nhân viên giao hàng." },
+  { value: "zalopay", label: "ZaloPay", icon: "🟦", hint: "Thanh toán trực tuyến qua ví ZaloPay." },
 ];
 
 export function CheckoutView() {
@@ -35,6 +36,7 @@ export function CheckoutView() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [pendingZaloPayOrderId, setPendingZaloPayOrderId] = useState<string | null>(null);
   const saved = useAsync((signal) => addressApi.list({ signal }).catch(() => []), "checkout-addresses").data ?? [];
   const picked = saved.find((a) => a.id === (pickedId ?? saved.find((x) => x.isDefault)?.id));
 
@@ -59,8 +61,27 @@ export function CheckoutView() {
   const skipped = lines.length - buyable.length;
   const totals = calcOrderTotals(buyable.map((l) => ({ unitPrice: l.variant.price, quantity: l.item.quantity })));
 
+  async function redirectToZaloPay(orderId: string) {
+    const payment = await paymentApi.createZaloPayPayment(orderId);
+    clear();
+    window.location.assign(payment.orderUrl);
+  }
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (pendingZaloPayOrderId) {
+      setFormError(null);
+      setBusy(true);
+      try {
+        await redirectToZaloPay(pendingZaloPayOrderId);
+      } catch (err) {
+        setFormError(errorMessage(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const fd = new FormData(e.currentTarget);
     const place = PLACES.find((p) => p.label === fd.get("area")) ?? (picked?.lat != null && picked.lng != null ? { lat: picked.lat, lng: picked.lng } : undefined);
     const note = String(fd.get("note") ?? "").trim();
@@ -85,6 +106,11 @@ export function CheckoutView() {
     setBusy(true);
     try {
       const order = await orderApi.create(parsed.data);
+      if (payment === "zalopay") {
+        setPendingZaloPayOrderId(order.id);
+        await redirectToZaloPay(order.id);
+        return;
+      }
       clear();
       router.push(`/account/orders/${order.id}`);
     } catch (err) {
@@ -148,7 +174,7 @@ export function CheckoutView() {
             <legend className="mb-1 text-sm font-semibold">Phương thức thanh toán</legend>
             {PAYMENTS.map((p) => (
               <label key={p.value} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${payment === p.value ? "border-brand bg-brand-cream" : "border-neutral-300"}`}>
-                <input type="radio" name="payment" value={p.value} checked={payment === p.value} onChange={() => setPayment(p.value)} className="mt-1 accent-[#ff6f0a]" />
+                <input type="radio" name="payment" value={p.value} checked={payment === p.value} disabled={pendingZaloPayOrderId !== null} onChange={() => setPayment(p.value)} className="mt-1 accent-[#ff6f0a]" />
                 <span>
                   <span className="font-semibold">{p.icon} {p.label}</span>
                   <span className="block text-xs text-neutral-500">{p.hint}</span>
@@ -157,7 +183,7 @@ export function CheckoutView() {
             ))}
           </fieldset>
           <Button type="submit" size="lg" loading={busy} disabled={buyable.length === 0} className="w-full">
-            Đặt hàng · {formatVND(totals.total)}
+            {pendingZaloPayOrderId ? "Thử lại thanh toán ZaloPay" : `Đặt hàng · ${formatVND(totals.total)}`}
           </Button>
         </aside>
       </form>

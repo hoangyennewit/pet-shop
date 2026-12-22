@@ -132,6 +132,19 @@ export const orderApi = {
   cancel: (id: string) => api.request<OrderDto>(`/orders/${id}/cancel`, { method: "POST" }),
 };
 
+export const paymentApi = {
+  createZaloPayPayment: (orderId: string) =>
+    api.request<{ orderUrl: string }>(
+      `/payments/zalopay/orders/${encodeURIComponent(orderId)}`,
+      { method: "POST" },
+    ),
+  syncZaloPayPayment: (orderId: string) =>
+    api.request<{ orderId: string; status: "PAID" | "PENDING" | "FAILED" }>(
+      `/payments/zalopay/orders/${encodeURIComponent(orderId)}/sync`,
+      { method: "POST" },
+    ),
+};
+
 export const notificationApi = {
   list: (query: { page?: number; pageSize?: number }, o?: Opt) =>
     api.request<Paginated<NotificationDto>>("/notifications", { query, ...o }),
