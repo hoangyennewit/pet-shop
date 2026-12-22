@@ -1,6 +1,6 @@
 "use client";
 
-import { customerCanCancel, PAYMENT_METHODS } from "@pet-shop/shared";
+import { CARRIER_LABEL, customerCanCancel, PAYMENT_METHODS, SHIPPING_ZONES } from "@pet-shop/shared";
 import Link from "next/link";
 import { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
@@ -88,6 +88,10 @@ export function OrderDetail({ id }: { id: string }) {
         <h2 className="mb-3 text-lg font-bold">Thông tin giao hàng</h2>
         <p className="font-semibold">{order.recipient.name} · {order.recipient.phone}</p>
         <p className="text-sm text-neutral-600">{order.recipient.address}</p>
+        <p className="mt-1 text-sm text-neutral-500">
+          {CARRIER_LABEL[order.carrier]}
+          {order.shippingZone && ` · ${SHIPPING_ZONES.find((z) => z.id === order.shippingZone)?.label}`}
+        </p>
         {order.note && <p className="mt-2 text-sm text-neutral-500">Ghi chú: {order.note}</p>}
       </section>
 

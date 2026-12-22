@@ -1,6 +1,15 @@
 "use client";
 
-import { calcOrderTotals, createOrderSchema, type PaymentMethod } from "@pet-shop/shared";
+import {
+  calcOrderTotals,
+  CARRIER_LABEL,
+  CARRIERS,
+  createOrderSchema,
+  SHIPPING_ZONES,
+  type Carrier,
+  type PaymentMethod,
+  type ShippingZoneId,
+} from "@pet-shop/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -15,6 +24,7 @@ import { addressApi, orderApi, promotionApi } from "@/lib/api/endpoints";
 import { useAsync } from "@/lib/use-async";
 import { errorMessage, fieldErrorsFromApi, isApiError, type FieldErrors } from "@/lib/errors";
 import { formatVND } from "@/lib/format";
+import { isSelected } from "@/lib/cart";
 import { PLACES } from "@/lib/places";
 import { useCart } from "./CartProvider";
 import { OrderSummary } from "./OrderSummary";
@@ -29,7 +39,7 @@ const PAYMENTS: { value: PaymentMethod; label: string; icon: string; hint: strin
 export function CheckoutView() {
   const router = useRouter();
   const { user } = useAuth();
-  const { items, clear } = useCart();
+  const { items, removeMany } = useCart();
   const { lines, loading, error: loadError, reload } = useCartLines();
   const [payment, setPayment] = useState<PaymentMethod>("bank_transfer");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -39,6 +49,9 @@ export function CheckoutView() {
   const saved = useAsync((signal) => addressApi.list({ signal }).catch(() => []), "checkout-addresses").data ?? [];
   const vouchers = useAsync((signal) => promotionApi.active({ signal }).catch(() => []), "checkout-vouchers").data ?? [];
   const [voucherCode, setVoucherCode] = useState("");
+  const [zone, setZone] = useState<ShippingZoneId | "">("");
+  const [carrier, setCarrier] = useState<Carrier>("standard");
+  const delivery = { shippingZone: zone || undefined, carrier };
   const picked = saved.find((a) => a.id === (pickedId ?? saved.find((x) => x.isDefault)?.id));
 
   if (items.length === 0 && !busy) {
@@ -58,13 +71,14 @@ export function CheckoutView() {
     );
   }
 
-  const buyable = lines.filter((l) => variantAvailable(l.variant) && (l.variant.stock === null || l.item.quantity <= l.variant.stock));
-  const skipped = lines.length - buyable.length;
+  const chosen = lines.filter((l) => isSelected(l.item));
+  const buyable = chosen.filter((l) => variantAvailable(l.variant) && (l.variant.stock === null || l.item.quantity <= l.variant.stock));
+  const skipped = chosen.length - buyable.length;
   const priceLines = buyable.map((l) => ({ unitPrice: l.variant.price, quantity: l.item.quantity }));
-  const base = calcOrderTotals(priceLines);
+  const base = calcOrderTotals(priceLines, undefined, delivery);
   // Giỏ đổi làm đơn không còn đủ điều kiện thì tự bỏ mã.
   const voucher = vouchers.find((v) => v.code === voucherCode && base.subtotal >= v.minOrderValue);
-  const totals = calcOrderTotals(priceLines, voucher);
+  const totals = calcOrderTotals(priceLines, voucher, delivery);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,6 +91,7 @@ export function CheckoutView() {
       paymentMethod: payment,
       note: note || undefined,
       voucherCode: voucher?.code,
+      ...delivery,
     });
     if (!parsed.success) {
       const fe: FieldErrors = {};
@@ -93,7 +108,7 @@ export function CheckoutView() {
     setBusy(true);
     try {
       const order = await orderApi.create(parsed.data);
-      clear();
+      removeMany(buyable.map((l) => l.item.variantId));
       router.push(`/account/orders/${order.id}`);
     } catch (err) {
       const fe = fieldErrorsFromApi(err);
@@ -161,6 +176,17 @@ export function CheckoutView() {
               ))}
             </Select>
           )}
+          <Select label="Vùng tính phí vận chuyển" className="w-full" value={zone} onChange={(e) => setZone(e.target.value as ShippingZoneId | "")}>
+            <option value="">Mức phí chung</option>
+            {SHIPPING_ZONES.map((z) => (
+              <option key={z.id} value={z.id}>{z.label}</option>
+            ))}
+          </Select>
+          <Select label="Hình thức giao" className="w-full" value={carrier} onChange={(e) => setCarrier(e.target.value as Carrier)}>
+            {CARRIERS.map((c) => (
+              <option key={c} value={c}>{CARRIER_LABEL[c]}</option>
+            ))}
+          </Select>
           <OrderSummary {...totals} />
           <fieldset className="space-y-2">
             <legend className="mb-1 text-sm font-semibold">Phương thức thanh toán</legend>

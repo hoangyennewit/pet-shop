@@ -1,6 +1,6 @@
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { Public } from '../../common/auth.js';
+import { CurrentUser, Public, type AuthUser } from '../../common/auth.js';
 import { zod } from '../../common/zod.pipe.js';
 import { CatalogService, productQuerySchema, type ProductQuery } from './catalog.service.js';
 
@@ -22,8 +22,13 @@ export class CatalogController {
   }
 
   @Get('products')
-  list(@Query(zod(productQuerySchema)) q: ProductQuery) {
-    return this.service.list(q);
+  list(@Query(zod(productQuerySchema)) q: ProductQuery, @CurrentUser() user?: AuthUser) {
+    return this.service.list(q, user?.id);
+  }
+
+  @Get('catalog/facets')
+  facets() {
+    return this.service.facets();
   }
 
   @Get('products/:slug')

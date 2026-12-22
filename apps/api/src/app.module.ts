@@ -19,6 +19,8 @@ import { ChatbotModule } from './modules/chatbot/chatbot.module.js';
 import { PaymentModule } from './modules/payment/payment.module.js';
 import { PromotionModule } from './modules/promotion/promotion.module.js';
 import { SupportModule } from './modules/support/support.module.js';
+import { CartModule } from './modules/cart/cart.module.js';
+import { RecommendationModule } from './modules/recommendation/recommendation.module.js';
 
 @Module({
   imports: [
@@ -40,6 +42,8 @@ import { SupportModule } from './modules/support/support.module.js';
     PromotionModule,
     SupportModule,
     ChatbotModule,
+    CartModule,
+    RecommendationModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -101,8 +101,15 @@ Không đổi hợp đồng ở trên; chỉ làm rõ các điểm sau:
 | Method | Đường dẫn | Quyền |
 |---|---|---|
 | POST | `/auth/google` | công khai |
-| POST, PATCH, DELETE | `/admin/categories`, `.../:id` | admin |
+| GET, POST, PATCH, DELETE | `/admin/categories`, `.../:id` | admin (danh mục cha, ẩn/hiện) |
 | GET | `/search/suggest?q=` | công khai |
+| GET | `/products?brand=&ageStage=&usageNeed=&minPrice=&maxPrice=&inStock=true&sort=popular` | công khai (chịu gõ sai, có từ đồng nghĩa) |
+| GET | `/catalog/facets` | công khai |
+| GET, PUT | `/cart` | đăng nhập |
+| GET | `/recommendations`, POST `/product-views/:slug` | đăng nhập |
+| GET, PATCH, POST | `/staff/orders`, `.../:id`, `.../:id/status`, `.../:id/location` | staff, admin |
+| POST | `/admin/orders/:id/refunded` | admin |
+| GET, POST, PATCH, DELETE | `/admin/terms`, `.../:id` | admin |
 | GET | `/promotions/active` | công khai (đặt đơn gửi `voucherCode`) |
 | GET | `/orders/:id/payment` | chủ đơn |
 | POST | `/orders/:id/payment/zalopay`, `.../zalopay/sync` | chủ đơn |

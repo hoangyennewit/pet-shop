@@ -6,19 +6,20 @@ import { ButtonLink } from "@/components/ui/Button";
 import { ProductGridSkeleton } from "@/components/ui/Skeleton";
 import { ProductCard } from "@/features/catalog/components/ProductCard";
 import { buildShopUrl, SPECIES_INFO } from "@/features/catalog/lib";
-import { getCategories, getProducts } from "@/features/catalog/server";
+import { getCategories, getFacets, getProducts } from "@/features/catalog/server";
 import { BannerCarousel } from "@/features/home/BannerCarousel";
 import { QuickFinder } from "@/features/home/QuickFinder";
+import { Recommendations } from "@/features/home/Recommendations";
 
 export const metadata = { title: "PawJoy | Cửa hàng thú cưng" };
 
 async function Catalog() {
   // Chỉ lấy dữ liệu khi có request: lúc build (kể cả build Docker) API chưa chạy.
   await connection();
-  const [categories, products] = await Promise.all([getCategories(), getProducts({ pageSize: 8 })]);
+  const [categories, products, facets] = await Promise.all([getCategories(), getProducts({ pageSize: 8 }), getFacets()]);
   return (
     <>
-      <QuickFinder categories={categories} />
+      <QuickFinder categories={categories} ageStages={facets.ageStages} usageNeeds={facets.usageNeeds} />
 
       <section className="space-y-4">
         <h2 className="text-2xl font-extrabold text-brand">Mua theo danh mục</h2>
@@ -74,6 +75,8 @@ export default function Home() {
       <Suspense fallback={<ProductGridSkeleton count={8} />}>
         <Catalog />
       </Suspense>
+
+      <Recommendations />
     </div>
   );
 }

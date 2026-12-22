@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CARRIERS, SHIPPING_ZONE_IDS } from "./pricing.js";
 import { ORDER_STATUSES, PAYMENT_METHODS, PRODUCT_TYPES, SPECIES } from "./enums.js";
 
 /** Số điện thoại di động Việt Nam: 0xxxxxxxxx hoặc +84xxxxxxxxx. */
@@ -68,6 +69,8 @@ export const createOrderSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS),
   note: z.string().trim().max(500).optional(),
   voucherCode: z.string().trim().toUpperCase().max(50).optional(),
+  shippingZone: z.enum(SHIPPING_ZONE_IDS).optional(),
+  carrier: z.enum(CARRIERS).optional(),
 });
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
@@ -146,6 +149,8 @@ const productFields = {
   type: z.enum(PRODUCT_TYPES),
   species: z.enum(SPECIES),
   categoryId: z.string().uuid(),
+  ageStage: z.string().trim().max(60).nullable().optional(),
+  usageNeed: z.string().trim().max(60).nullable().optional(),
   emoji: z.string().trim().min(1).max(16).default("🐾"),
   images: z.array(imageUrlSchema).max(8).default([]),
   sections: z
@@ -182,6 +187,8 @@ export const updateProductSchema = z
     type: productFields.type.optional(),
     species: productFields.species.optional(),
     categoryId: productFields.categoryId.optional(),
+    ageStage: productFields.ageStage,
+    usageNeed: productFields.usageNeed,
     emoji: z.string().trim().min(1).max(16).optional(),
     images: z.array(imageUrlSchema).max(8).optional(),
     sections: productFields.sections.removeDefault().optional(),

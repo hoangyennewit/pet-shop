@@ -1,16 +1,22 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
+  PrimaryColumn,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
   type Relation,
 } from 'typeorm';
-import type { DiscountType, OrderStatus, PaymentMethod, PaymentStatus, ProductSectionDto, ProductType, Role, Species } from '@pet-shop/shared';
+import type {
+  Carrier, DiscountType, OrderStatus, PaymentMethod, PaymentStatus, ProductSectionDto, ProductType, Role, ShippingZoneId, Species, TermKind,
+} from '@pet-shop/shared';
 
 // Lưu ý ESM: các thuộc tính quan hệ dùng Relation<> để metadata decorator không tham chiếu lớp khai báo sau.
 
@@ -33,9 +39,12 @@ export class User {
 }
 
 @Entity('addresses')
+@Index('UQ_addresses_default', ['userId'], { unique: true, where: '"isDefault"' })
 export class Address {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Index() @Column({ type: 'uuid' }) userId: string;
+  @Index('IDX_addresses_user')
+  @ForeignKey(() => User, { onDelete: 'CASCADE', name: 'addresses_userId_fkey' })
+  @Column({ type: 'uuid' }) userId: string;
   @Column({ type: 'varchar', length: 30, default: 'Nhà' }) label: string;
   @Column({ type: 'varchar', length: 100 }) name: string;
   @Column({ type: 'varchar', length: 20 }) phone: string;
@@ -49,10 +58,10 @@ export class Address {
 @Entity('refresh_tokens')
 export class RefreshToken {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Index() @Column({ type: 'uuid' }) userId: string;
+  @Index('IDX_refresh_tokens_user') @Column({ type: 'uuid' }) userId: string;
   @Column({ type: 'varchar', length: 64, unique: true }) tokenHash: string;
   /** Mọi token xoay vòng từ cùng một lần đăng nhập chia sẻ familyId. */
-  @Index() @Column({ type: 'uuid' }) familyId: string;
+  @Index('IDX_refresh_tokens_family') @Column({ type: 'uuid' }) familyId: string;
   @Column({ type: 'timestamptz' }) expiresAt: Date;
   @Column({ type: 'timestamptz', nullable: true }) revokedAt: Date | null;
   /** true nếu bị thu hồi vì đã xoay vòng (khác với đăng xuất/phát hiện tái sử dụng). */
@@ -81,6 +90,9 @@ export class Category {
   @Column({ type: 'varchar', length: 16 }) emoji: string;
   @Column({ type: 'varchar', length: 300, default: '' }) description: string;
   @Column({ type: 'int', default: 0 }) position: number;
+  @ForeignKey(() => Category, { name: 'categories_parentId_fkey', onDelete: 'SET NULL' })
+  @Column({ type: 'uuid', nullable: true }) parentId: string | null;
+  @Column({ type: 'boolean', default: true }) active: boolean;
 }
 
 @Entity('products')
@@ -90,10 +102,12 @@ export class Product {
   @Column({ type: 'varchar', length: 200 }) name: string;
   @Column({ type: 'varchar', length: 100 }) brand: string;
   @Column({ type: 'varchar', length: 20 }) type: ProductType;
-  @Index() @Column({ type: 'varchar', length: 10 }) species: Species;
-  @Index() @Column({ type: 'uuid' }) categoryId: string;
+  @Index('IDX_products_species') @Column({ type: 'varchar', length: 10 }) species: Species;
+  @Index('IDX_products_category') @Column({ type: 'uuid' }) categoryId: string;
+  @Column({ type: 'varchar', length: 60, nullable: true }) ageStage: string | null;
+  @Column({ type: 'varchar', length: 60, nullable: true }) usageNeed: string | null;
   @ManyToOne(() => Category, { nullable: false })
-  @JoinColumn({ name: 'categoryId' })
+  @JoinColumn({ name: 'categoryId', foreignKeyConstraintName: 'products_categoryId_fkey' })
   category: Relation<Category>;
   @Column({ type: 'varchar', length: 16 }) emoji: string;
   @Column({ type: 'jsonb', default: () => "'[]'" }) images: string[];
@@ -105,12 +119,14 @@ export class Product {
 }
 
 @Entity('product_variants')
-@Index(['productId', 'label'], { unique: true })
+@Unique('product_variants_productId_label_key', ['productId', 'label'])
+@Check('product_variants_price_check', '"price" >= 0')
+@Check('product_variants_stock_check', '"stock" >= 0')
 export class ProductVariant {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'uuid' }) productId: string;
   @ManyToOne(() => Product, (p) => p.variants, { nullable: false, onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'productId' })
+  @JoinColumn({ name: 'productId', foreignKeyConstraintName: 'product_variants_productId_fkey' })
   product: Relation<Product>;
   @Column({ type: 'varchar', length: 100 }) label: string;
   @Column({ type: 'int' }) price: number;
@@ -121,14 +137,15 @@ export class ProductVariant {
 }
 
 @Entity('orders')
+@Check('orders_discount_check', '"discount" >= 0')
 export class Order {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar', length: 20, unique: true }) code: string;
-  @Index() @Column({ type: 'uuid' }) userId: string;
+  @Index('IDX_orders_user') @Column({ type: 'uuid' }) userId: string;
   @ManyToOne(() => User, { nullable: false })
-  @JoinColumn({ name: 'userId' })
+  @JoinColumn({ name: 'userId', foreignKeyConstraintName: 'orders_userId_fkey' })
   user: Relation<User>;
-  @Index() @Column({ type: 'varchar', length: 20 }) status: OrderStatus;
+  @Index('IDX_orders_status') @Column({ type: 'varchar', length: 20 }) status: OrderStatus;
   @Column({ type: 'varchar', length: 20 }) paymentMethod: PaymentMethod;
   @Column({ type: 'varchar', length: 500, nullable: true }) note: string | null;
   @Column({ type: 'int' }) subtotal: number;
@@ -138,8 +155,10 @@ export class Order {
   @Column({ type: 'varchar', length: 50, nullable: true }) voucherCode: string | null;
   @Column({ type: 'varchar', length: 20, default: 'unpaid' }) paymentStatus: PaymentStatus;
   /** Mã giao dịch của cổng thanh toán / ngân hàng. */
-  @Index() @Column({ type: 'varchar', length: 100, nullable: true }) paymentRef: string | null;
+  @Index('IDX_orders_payment_ref') @Column({ type: 'varchar', length: 100, nullable: true }) paymentRef: string | null;
   @Column({ type: 'timestamptz', nullable: true }) paidAt: Date | null;
+  @Column({ type: 'varchar', length: 30, nullable: true }) shippingZone: ShippingZoneId | null;
+  @Column({ type: 'varchar', length: 20, default: 'standard' }) carrier: Carrier;
   @Column({ type: 'varchar', length: 100 }) recipientName: string;
   @Column({ type: 'varchar', length: 20 }) recipientPhone: string;
   @Column({ type: 'varchar', length: 300 }) recipientAddress: string;
@@ -152,16 +171,17 @@ export class Order {
   items: Relation<OrderItem[]>;
   @OneToMany(() => OrderEvent, (e) => e.order, { cascade: true })
   events: Relation<OrderEvent[]>;
-  @Index() @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @Index('IDX_orders_created') @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
 @Entity('order_items')
+@Check('order_items_quantity_check', '"quantity" > 0')
 export class OrderItem {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Index() @Column({ type: 'uuid' }) orderId: string;
+  @Index('IDX_order_items_order') @Column({ type: 'uuid' }) orderId: string;
   @ManyToOne(() => Order, (o) => o.items, { nullable: false, onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'orderId' })
+  @JoinColumn({ name: 'orderId', foreignKeyConstraintName: 'order_items_orderId_fkey' })
   order: Relation<Order>;
   @Column({ type: 'uuid', nullable: true }) variantId: string | null;
   @Column({ type: 'varchar', length: 120 }) productSlug: string;
@@ -176,9 +196,9 @@ export class OrderItem {
 @Entity('order_events')
 export class OrderEvent {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Index() @Column({ type: 'uuid' }) orderId: string;
+  @Index('IDX_order_events_order') @Column({ type: 'uuid' }) orderId: string;
   @ManyToOne(() => Order, (o) => o.events, { nullable: false, onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'orderId' })
+  @JoinColumn({ name: 'orderId', foreignKeyConstraintName: 'order_events_orderId_fkey' })
   order: Relation<Order>;
   @Column({ type: 'varchar', length: 20 }) status: OrderStatus;
   @Column({ type: 'varchar', length: 200 }) title: string;
@@ -190,7 +210,7 @@ export class OrderEvent {
 }
 
 @Entity('notifications')
-@Index(['userId', 'createdAt'])
+@Index('IDX_notifications_user_created', ['userId', 'createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'uuid' }) userId: string;
@@ -209,6 +229,8 @@ export class OrderCounter {
 }
 
 @Entity('promotions')
+@Check('promotions_type_check', `"type" IN ('percent', 'fixed', 'free_ship')`)
+@Check('promotions_value_check', '"value" >= 0')
 export class Promotion {
   @PrimaryGeneratedColumn('uuid') id: string;
   @Column({ type: 'varchar', length: 50, unique: true }) code: string;
@@ -228,6 +250,7 @@ export class Promotion {
 @Entity('support_conversations')
 export class SupportConversation {
   @PrimaryGeneratedColumn('uuid') id: string;
+  @ForeignKey(() => User, { onDelete: 'CASCADE', name: 'support_conversations_customerId_fkey' })
   @Column({ type: 'uuid', unique: true }) customerId: string;
   @Column({ type: 'int', default: 0 }) customerLastReadId: number;
   @Column({ type: 'int', default: 0 }) staffLastReadId: number;
@@ -236,10 +259,13 @@ export class SupportConversation {
 }
 
 @Entity('support_messages')
-@Index(['conversationId', 'id'])
+@Index('IDX_support_messages_conversation', ['conversationId', 'id'])
+@Check('support_messages_check', `"body" <> '' OR "image" IS NOT NULL`)
 export class SupportMessage {
   @PrimaryGeneratedColumn('increment') id: number;
+  @ForeignKey(() => SupportConversation, { onDelete: 'CASCADE', name: 'support_messages_conversationId_fkey' })
   @Column({ type: 'uuid' }) conversationId: string;
+  @ForeignKey(() => User, { onDelete: 'SET NULL', name: 'support_messages_senderId_fkey' })
   @Column({ type: 'uuid', nullable: true }) senderId: string | null;
   @Column({ type: 'boolean' }) fromStaff: boolean;
   @Column({ type: 'varchar', length: 1000, default: '' }) body: string;
@@ -247,7 +273,76 @@ export class SupportMessage {
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
+@Entity('cart_items')
+@Check('cart_items_quantity_check', '"quantity" BETWEEN 1 AND 99')
+export class CartItem {
+  @ForeignKey(() => User, { onDelete: 'CASCADE', name: 'cart_items_userId_fkey' })
+  @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'cart_items_pkey' }) userId: string;
+  @ForeignKey(() => ProductVariant, { onDelete: 'CASCADE', name: 'cart_items_variantId_fkey' })
+  @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'cart_items_pkey' }) variantId: string;
+  @Column({ type: 'int' }) quantity: number;
+  @Column({ type: 'boolean', default: true }) selected: boolean;
+  @Column({ type: 'int', default: 0 }) position: number;
+}
+
+@Entity('product_views')
+@Index('IDX_product_views_user', ['userId', 'viewedAt'])
+export class ProductView {
+  @PrimaryGeneratedColumn('increment') id: number;
+  @ForeignKey(() => User, { onDelete: 'CASCADE', name: 'product_views_userId_fkey' })
+  @Column({ type: 'uuid' }) userId: string;
+  @ForeignKey(() => Product, { onDelete: 'CASCADE', name: 'product_views_productId_fkey' })
+  @Column({ type: 'uuid' }) productId: string;
+  @Column({ type: 'timestamptz', default: () => 'now()' }) viewedAt: Date;
+}
+
+@Entity('search_queries')
+@Index('IDX_search_queries_user', ['userId', 'createdAt'])
+export class SearchQueryLog {
+  @PrimaryGeneratedColumn('increment') id: number;
+  @ForeignKey(() => User, { onDelete: 'CASCADE', name: 'search_queries_userId_fkey' })
+  @Column({ type: 'uuid', nullable: true }) userId: string | null;
+  @Column({ type: 'varchar', length: 100 }) query: string;
+  @Column({ type: 'int' }) resultCount: number;
+  @ForeignKey(() => Product, { onDelete: 'SET NULL', name: 'search_queries_topProductId_fkey' })
+  @Column({ type: 'uuid', nullable: true }) topProductId: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+@Entity('search_synonyms')
+export class SearchSynonym {
+  /** Cụm khách hay gõ (chữ thường, không dấu) và từ tương ứng trong cửa hàng. */
+  @PrimaryColumn({ type: 'varchar', length: 60, primaryKeyConstraintName: 'search_synonyms_pkey' }) term: string;
+  @Column({ type: 'varchar', length: 60 }) synonym: string;
+}
+
+@Entity('catalog_terms')
+@Unique('catalog_terms_kind_name_key', ['kind', 'name'])
+export class CatalogTerm {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar', length: 20 }) kind: TermKind;
+  @Column({ type: 'varchar', length: 60 }) name: string;
+}
+
+/** Nhật ký biến động tồn kho do đơn hàng. */
+@Entity('inventory_logs')
+@Index('IDX_inventory_logs_variant', ['variantId', 'createdAt'])
+export class InventoryLog {
+  @PrimaryGeneratedColumn('increment') id: number;
+  @Column({ type: 'uuid' }) variantId: string;
+  @Column({ type: 'uuid', nullable: true }) actorId: string | null;
+  @Column({ type: 'uuid', nullable: true }) orderId: string | null;
+  @Column({ type: 'int' }) change: number;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 export const ENTITIES = [
+  CartItem,
+  ProductView,
+  SearchQueryLog,
+  SearchSynonym,
+  CatalogTerm,
+  InventoryLog,
   Promotion,
   SupportConversation,
   SupportMessage,

@@ -18,7 +18,7 @@ import {
 import { z } from 'zod';
 import { badRequest, conflict, notFound } from '../../common/errors.js';
 import { escapeLike, paginated } from '../../common/utils/pagination.js';
-import { Order, OrderEvent, OrderItem, Product, ProductVariant, Promotion, User } from '../../database/entities.js';
+import { InventoryLog, Order, OrderEvent, OrderItem, Product, ProductVariant, Promotion, User } from '../../database/entities.js';
 import { MailService } from '../mail/mail.service.js';
 import { NotificationService } from '../notification/notification.service.js';
 import { formatOrderCode, mergeLines, planTransition, statusNotification, vnDay } from './order.logic.js';
@@ -94,7 +94,8 @@ export class OrderService {
       });
       const priceLines = priced.map((l) => ({ unitPrice: l.v.price, quantity: l.quantity }));
       const promotion = input.voucherCode ? await this.useVoucher(m, input.voucherCode, calcOrderTotals(priceLines).subtotal) : undefined;
-      const totals = calcOrderTotals(priceLines, promotion);
+      const delivery = { shippingZone: input.shippingZone ?? null, carrier: input.carrier ?? ('standard' as const) };
+      const totals = calcOrderTotals(priceLines, promotion, delivery);
       const code = await this.nextCode(m);
       const r = input.recipient;
       const hasDest = r.lat !== undefined && r.lng !== undefined;
@@ -107,6 +108,7 @@ export class OrderService {
           paymentMethod: input.paymentMethod,
           note: input.note || null,
           ...totals,
+          ...delivery,
           voucherCode: promotion?.code ?? null,
           recipientName: r.name,
           recipientPhone: r.phone,
@@ -131,6 +133,10 @@ export class OrderService {
           unitPrice: l.v.price,
           position: l.position,
         })),
+      );
+      await m.insert(
+        InventoryLog,
+        priced.filter((l) => l.v.stock !== null).map((l) => ({ variantId: l.v.id, actorId: userId, orderId: order.id, change: -l.quantity })),
       );
       await m.insert(OrderEvent, { orderId: order.id, status: 'pending', title: 'Đặt hàng thành công', note: null });
       const n = statusNotification('pending', code);
@@ -228,6 +234,21 @@ export class OrderService {
     return this.load({ id }, true);
   }
 
+  /** Ghi nhận cửa hàng đã hoàn tiền: đơn hủy đã thu tiền, hoặc đơn đã giao bị trả lại. */
+  async markRefunded(id: string): Promise<OrderDto> {
+    await this.ds.transaction(async (m) => {
+      const order = await this.lock(m, { id });
+      const returnable = order.status === 'delivered' && order.paymentStatus === 'paid';
+      if (order.paymentStatus !== 'refund_pending' && !returnable) {
+        throw conflict('NOT_REFUNDABLE', 'Đơn này không có khoản tiền cần hoàn');
+      }
+      await m.update(Order, { id }, { paymentStatus: 'refunded' });
+      await m.insert(OrderEvent, { orderId: id, status: order.status, title: 'Đã hoàn tiền', note: null });
+      await this.notifications.create(m, order.userId, { title: 'Đã hoàn tiền', body: `Đơn ${order.code} đã được hoàn tiền.`, orderId: id });
+    });
+    return this.load({ id }, true);
+  }
+
   async adminUpdateLocation(id: string, input: UpdateOrderLocationInput): Promise<OrderDto> {
     await this.ds.transaction(async (m) => {
       const order = await this.lock(m, { id });
@@ -293,6 +314,11 @@ export class OrderService {
       for (const i of items) {
         if (i.variantId) {
           await m.query(`UPDATE "product_variants" SET "stock" = "stock" + $1 WHERE "id" = $2 AND "stock" IS NOT NULL`, [i.quantity, i.variantId]);
+          await m.query(
+            `INSERT INTO "inventory_logs" ("variantId", "orderId", "change")
+             SELECT "id", $2, $3 FROM "product_variants" WHERE "id" = $1 AND "stock" IS NOT NULL`,
+            [i.variantId, order.id, i.quantity],
+          );
         }
       }
     }

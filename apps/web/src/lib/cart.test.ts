@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartCount, cartReducer, parseStoredCart, type CartItem } from "./cart";
+import { cartCount, cartReducer, mergeCarts, parseStoredCart, type CartItem } from "./cart";
 
 const a: CartItem = { variantId: "a", productSlug: "sp-a", quantity: 1 };
 
@@ -17,6 +17,12 @@ describe("cartReducer", () => {
   it("xoá và làm trống", () => {
     expect(cartReducer([a], { type: "remove", variantId: "a" })).toEqual([]);
     expect(cartReducer([a], { type: "clear" })).toEqual([]);
+  });
+  it("bỏ chọn, xoá nhiều và gộp giỏ", () => {
+    const b = { ...a, variantId: "b" };
+    expect(cartReducer([a], { type: "select", variantIds: ["a"], selected: false })).toEqual([{ ...a, selected: false }]);
+    expect(cartReducer([a, b], { type: "removeMany", variantIds: ["a"] })).toEqual([b]);
+    expect(mergeCarts([a, b], [{ ...a, quantity: 5 }])).toEqual([{ ...a, quantity: 5 }, b]);
   });
   it("đếm tổng số lượng", () => {
     expect(cartCount([a, { ...a, variantId: "b", quantity: 4 }])).toBe(5);

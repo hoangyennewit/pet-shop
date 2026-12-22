@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { pageWindow } from "./pagination";
+import { pageWindow } from "./page-window";
 
 it("pageWindow", () => {
   expect(pageWindow(1, 1)).toEqual([1]);

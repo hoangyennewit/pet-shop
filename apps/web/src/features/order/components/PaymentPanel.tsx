@@ -47,6 +47,7 @@ export function PaymentPanel({ orderId, onPaid }: { orderId: string; onPaid: () 
       {error && <Alert>{error}</Alert>}
       {info.status === "paid" && <p className="font-semibold text-emerald-700">Đã thanh toán {formatVND(info.amount)}.</p>}
       {info.status === "refund_pending" && <p className="text-sm">Đơn đã hủy, cửa hàng sẽ hoàn lại {formatVND(info.amount)}.</p>}
+      {info.status === "refunded" && <p className="text-sm">Cửa hàng đã hoàn lại {formatVND(info.amount)}.</p>}
       {info.status === "unpaid" && info.method === "bank_transfer" &&
         (info.qr ? (
           <div className="flex flex-wrap items-center gap-4">

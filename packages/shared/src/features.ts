@@ -93,5 +93,36 @@ export const categoryInputSchema = z.object({
   name: z.string().trim().min(2, "Tên danh mục tối thiểu 2 ký tự").max(100),
   emoji: z.string().trim().min(1, "Chọn một biểu tượng").max(16),
   description: z.string().trim().max(300).default(""),
+  /** Danh mục cha (tối đa một cấp). */
+  parentId: z.string().uuid().nullable().optional(),
+  /** false = ẩn khỏi cửa hàng. */
+  active: z.boolean().optional(),
 });
 export type CategoryInput = z.infer<typeof categoryInputSchema>;
+
+// ---- Giỏ hàng đồng bộ theo tài khoản ----
+export const cartSyncSchema = z.object({
+  items: z
+    .array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(1).max(99), selected: z.boolean().default(true) }))
+    .max(50),
+});
+export type CartSyncInput = z.infer<typeof cartSyncSchema>;
+export interface CartItemDto {
+  variantId: string;
+  productSlug: string;
+  quantity: number;
+  selected: boolean;
+}
+
+// ---- Thương hiệu, độ tuổi, nhu cầu ----
+export const TERM_KINDS = ["brand", "ageStage", "usageNeed"] as const;
+export type TermKind = (typeof TERM_KINDS)[number];
+export const TERM_KIND_LABEL: Record<TermKind, string> = { brand: "Thương hiệu", ageStage: "Độ tuổi", usageNeed: "Nhu cầu" };
+export const termNameSchema = z.object({ name: z.string().trim().min(1, "Vui lòng nhập tên").max(60) });
+export const createTermSchema = termNameSchema.extend({ kind: z.enum(TERM_KINDS) });
+export type CreateTermInput = z.infer<typeof createTermSchema>;
+export interface TermDto {
+  id: string;
+  kind: TermKind;
+  name: string;
+}

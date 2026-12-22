@@ -63,6 +63,8 @@ export class ProductAdminService {
             type: input.type,
             species: input.species,
             categoryId: input.categoryId,
+            ageStage: input.ageStage || null,
+            usageNeed: input.usageNeed || null,
             emoji: input.emoji,
             images: input.images,
             sections: input.sections,

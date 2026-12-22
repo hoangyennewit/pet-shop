@@ -8,7 +8,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { PageSpinner } from "@/components/ui/Spinner";
-import { adminApi, catalogApi } from "@/lib/api/endpoints";
+import { adminApi, categoryAdminApi, facetApi } from "@/lib/api/endpoints";
 import { errorMessage } from "@/lib/errors";
 import { pathErrors } from "@/lib/path-errors";
 import { useAsync } from "@/lib/use-async";
@@ -19,8 +19,12 @@ type SectionRow = { key: number; title: string; body: string };
 let seq = 0;
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s.replace(/[.,\s]/g, "")));
 
-function Form({ product, categories, onSaved }: { product?: AdminProductDto; categories: CategoryDto[]; onSaved: () => void }) {
+type Facets = { brands: string[]; ageStages: string[]; usageNeeds: string[] };
+
+function Form({ product, categories, facets, onSaved }: { product?: AdminProductDto; categories: CategoryDto[]; facets: Facets; onSaved: () => void }) {
   const router = useRouter();
+  const [ageStage, setAgeStage] = useState(product?.ageStage ?? "");
+  const [usageNeed, setUsageNeed] = useState(product?.usageNeed ?? "");
   const [name, setName] = useState(product?.name ?? "");
   const [brand, setBrand] = useState(product?.brand ?? "");
   const [type, setType] = useState<ProductType>(product?.type ?? "product");
@@ -50,6 +54,8 @@ function Form({ product, categories, onSaved }: { product?: AdminProductDto; cat
       type,
       species,
       categoryId,
+      ageStage: ageStage || null,
+      usageNeed: usageNeed || null,
       emoji,
       images: images.split("\n").map((s) => s.trim()).filter(Boolean),
       active,
@@ -93,7 +99,7 @@ function Form({ product, categories, onSaved }: { product?: AdminProductDto; cat
         <h2 className="font-bold">Thông tin chung</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="Tên sản phẩm" required value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />
-          <Input label="Thương hiệu / đơn vị" required value={brand} onChange={(e) => setBrand(e.target.value)} error={errors.brand} />
+          <Input label="Thương hiệu / đơn vị" required list="pf-brands" value={brand} onChange={(e) => setBrand(e.target.value)} error={errors.brand} />
           <Select label="Loại" className="w-full" value={type} onChange={(e) => setType(e.target.value as ProductType)}>
             <option value="product">Sản phẩm</option>
             <option value="service">Dịch vụ</option>
@@ -105,6 +111,23 @@ function Form({ product, categories, onSaved }: { product?: AdminProductDto; cat
           <Select label="Danh mục" className="w-full" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>
+            ))}
+          </Select>
+          <datalist id="pf-brands">
+            {facets.brands.map((b) => (
+              <option key={b} value={b} />
+            ))}
+          </datalist>
+          <Select label="Độ tuổi" className="w-full" value={ageStage} onChange={(e) => setAgeStage(e.target.value)}>
+            <option value="">Mọi độ tuổi</option>
+            {facets.ageStages.map((a) => (
+              <option key={a} value={a}>{a}</option>
+            ))}
+          </Select>
+          <Select label="Nhu cầu" className="w-full" value={usageNeed} onChange={(e) => setUsageNeed(e.target.value)}>
+            <option value="">Không phân loại</option>
+            {facets.usageNeeds.map((n) => (
+              <option key={n} value={n}>{n}</option>
             ))}
           </Select>
           <Input label="Biểu tượng (emoji)" value={emoji} maxLength={16} onChange={(e) => setEmoji(e.target.value)} error={errors.emoji} />
@@ -163,10 +186,11 @@ function Form({ product, categories, onSaved }: { product?: AdminProductDto; cat
 export function ProductForm({ id }: { id?: string }) {
   // Next giữ trang ẩn trong bộ nhớ: đổi key sau khi lưu để lần mở sau không còn dữ liệu cũ.
   const [formKey, setFormKey] = useState(0);
-  const cats = useAsync((signal) => catalogApi.categories({ signal }), "pf-cats");
+  const cats = useAsync((signal) => categoryAdminApi.list({ signal }), "pf-cats");
+  const facets = useAsync((signal) => facetApi.get({ signal }), "pf-facets");
   const prod = useAsync((signal) => (id ? adminApi.product(id, { signal }) : Promise.resolve(undefined)), `pf-${id ?? "new"}`);
-  const error = cats.error ?? prod.error;
+  const error = cats.error ?? prod.error ?? facets.error;
   if (error !== undefined) return <Alert>{errorMessage(error)}</Alert>;
-  if (!cats.data || prod.loading) return <PageSpinner />;
-  return <Form key={formKey} product={prod.data} categories={cats.data} onSaved={() => setFormKey((k) => k + 1)} />;
+  if (!cats.data || !facets.data || prod.loading) return <PageSpinner />;
+  return <Form key={formKey} product={prod.data} categories={cats.data} facets={facets.data} onSaved={() => setFormKey((k) => k + 1)} />;
 }
