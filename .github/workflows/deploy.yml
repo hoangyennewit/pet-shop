@@ -1,0 +1,99 @@
+name: PawJoy CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pawjoy-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Check, build and package PawJoy
+    # May ao Windows cua GitHub, khong can VPS hay cai Ubuntu.
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1' }}
+      API_INTERNAL_URL: ${{ vars.API_INTERNAL_URL || 'http://localhost:3001/api/v1' }}
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ vars.NODE_VERSION || '26' }}
+
+      - name: Determine pnpm version
+        id: pnpm-version
+        shell: pwsh
+        env:
+          PNPM_FALLBACK: ${{ vars.PNPM_VERSION || '10' }}
+        run: |
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          $declared = $package.packageManager
+          $declaredEngine = $package.devEngines.packageManager
+          if ($declared -match '^pnpm@' -or $declaredEngine.name -eq 'pnpm') {
+            # De pnpm/action-setup doc version tu package.json.
+            'version=' >> $env:GITHUB_OUTPUT
+          } else {
+            "version=$env:PNPM_FALLBACK" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ steps.pnpm-version.outputs.version }}
+          run_install: false
+          cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter "@pet-shop/shared" --fail-if-no-match build
+
+      - name: Check backend TypeScript
+        run: pnpm --filter api --fail-if-no-match exec tsc --noEmit
+
+      - name: Build backend
+        run: pnpm --filter api --fail-if-no-match build
+
+      - name: Build frontend
+        run: pnpm --filter web --fail-if-no-match build
+
+      # Build Next.js truoc de co cac type route duoc Next sinh tu dong.
+      - name: Check frontend TypeScript
+        run: pnpm --filter web --fail-if-no-match exec tsc --noEmit
+
+      # Chi luu build outputs; khong upload thu muc source, .env hay node_modules o root.
+      # Artifact khong phai website dang chay; can hosting rieng de public ung dung.
+      - name: Upload build artifacts
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pawjoy-build-${{ github.sha }}
+          path: |
+            apps/api/dist/
+            apps/web/.next/
+            packages/shared/dist/
+            !apps/web/.next/cache/**
+            !**/.env
+            !**/.env.*
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
