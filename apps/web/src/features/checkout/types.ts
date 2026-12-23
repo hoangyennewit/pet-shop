@@ -1,4 +1,4 @@
-export type PaymentMethod = 'COD' | 'QR' | 'MOMO' | 'ZALOPAY';
+export type PaymentMethod = 'COD' | 'BANK_TRANSFER' | 'ZALOPAY';
 export type VoucherScope = 'SHOP' | 'SYSTEM' | 'SHIPPING';
 
 export interface CartItem {
@@ -6,13 +6,14 @@ export interface CartItem {
   name: string;
   unitPrice: number; // giá của 1 sản phẩm
   quantity: number;
+  available: number | null;
+  purchasable: boolean;
 }
 
 export interface AddressForm {
   fullName: string;
   address: string;
   phone: string;
-  email: string;
 }
 
 export interface Voucher {
@@ -53,6 +54,4 @@ export interface QrInfo {
 
 export interface CreateOrderResult {
   orderId: string;
-  paymentUrl?: string; // MoMo / ZaloPay
-  qr?: QrInfo;         // thanh toán QR
 }

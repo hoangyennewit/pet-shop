@@ -17,9 +17,9 @@ function subscribe(cb: () => void) {
 }
 const getSnapshot = () => {
   try {
-    return localStorage.getItem(KEY);
+    return localStorage.getItem(KEY) ?? "[]";
   } catch {
-    return null;
+    return "[]";
   }
 };
 
@@ -36,6 +36,7 @@ function dispatch(action: CartAction) {
 type CartContextValue = {
   items: CartItem[];
   count: number;
+  hydrated: boolean;
   add: (item: CartItem) => void;
   setQuantity: (variantId: string, quantity: number) => void;
   remove: (variantId: string) => void;
@@ -46,17 +47,19 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const raw = useSyncExternalStore(subscribe, getSnapshot, () => null);
+  const hydrated = raw !== null;
   const value = useMemo<CartContextValue>(() => {
     const items = parseStoredCart(raw);
     return {
       items,
       count: cartCount(items),
+      hydrated,
       add: (item) => dispatch({ type: "add", item }),
       setQuantity: (variantId, quantity) => dispatch({ type: "setQuantity", variantId, quantity }),
       remove: (variantId) => dispatch({ type: "remove", variantId }),
       clear: () => dispatch({ type: "clear" }),
     };
-  }, [raw]);
+  }, [raw, hydrated]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

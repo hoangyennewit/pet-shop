@@ -9,6 +9,29 @@ export const CATEGORIES = [
   { slug: 'dich-vu', name: 'Dịch vụ', emoji: '💆', description: 'Spa, cắt tỉa, tiêm phòng và khám sức khỏe định kỳ' },
 ];
 
+export const DEMO_PROMOTIONS = [
+  { code: 'SHIPFREE01', name: 'Miễn phí vận chuyển', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 0 },
+  { code: 'SHIPFREE02', name: 'Miễn phí vận chuyển đơn từ 100.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 100000 },
+  { code: 'SHIPFREE03', name: 'Miễn phí vận chuyển đơn từ 150.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 150000 },
+  { code: 'SHIPFREE04', name: 'Miễn phí vận chuyển đơn từ 200.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 200000 },
+  { code: 'SHIPFREE05', name: 'Miễn phí vận chuyển đơn từ 250.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 250000 },
+  { code: 'SHIPFREE06', name: 'Miễn phí vận chuyển đơn từ 300.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 300000 },
+  { code: 'SHIPFREE07', name: 'Miễn phí vận chuyển đơn từ 400.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 400000 },
+  { code: 'SHIPFREE08', name: 'Miễn phí vận chuyển đơn từ 500.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 500000 },
+  { code: 'SHIPFREE09', name: 'Miễn phí vận chuyển đơn từ 600.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 600000 },
+  { code: 'SHIPFREE10', name: 'Miễn phí vận chuyển đơn từ 800.000đ', type: 'FREE_SHIP', value: 50000, maxDiscount: 50000, minOrder: 800000 },
+  { code: 'PAWJOY5', name: 'Giảm 5% toàn đơn', type: 'PERCENT', value: 5, maxDiscount: 50000, minOrder: 100000 },
+  { code: 'PAWJOY10', name: 'Giảm 10% toàn đơn', type: 'PERCENT', value: 10, maxDiscount: 80000, minOrder: 250000 },
+  { code: 'PAWJOY15', name: 'Giảm 15% toàn đơn', type: 'PERCENT', value: 15, maxDiscount: 100000, minOrder: 500000 },
+  { code: 'PAWJOY20', name: 'Giảm 20% toàn đơn', type: 'PERCENT', value: 20, maxDiscount: 150000, minOrder: 800000 },
+  { code: 'PAWJOY25', name: 'Giảm 25% toàn đơn', type: 'PERCENT', value: 25, maxDiscount: 200000, minOrder: 1000000 },
+  { code: 'DOG50K', name: 'Giảm 50.000đ cho đơn từ 200.000đ', type: 'FIXED', value: 50000, maxDiscount: null, minOrder: 200000 },
+  { code: 'CAT80K', name: 'Giảm 80.000đ cho đơn từ 400.000đ', type: 'FIXED', value: 80000, maxDiscount: null, minOrder: 400000 },
+  { code: 'PET100K', name: 'Giảm 100.000đ cho đơn từ 600.000đ', type: 'FIXED', value: 100000, maxDiscount: null, minOrder: 600000 },
+  { code: 'WOOF12', name: 'Giảm 12% toàn đơn', type: 'PERCENT', value: 12, maxDiscount: 120000, minOrder: 300000 },
+  { code: 'MEOW10', name: 'Giảm 10% toàn đơn', type: 'PERCENT', value: 10, maxDiscount: 100000, minOrder: 300000 },
+] as const;
+
 type V = [label: string, price: number, oldPrice: number | null, stock: number | null];
 interface Def {
   slug: string;

@@ -23,7 +23,6 @@ const FIELDS: {
   { key: 'fullName', label: 'Họ tên', placeholder: 'Nhập họ và tên', type: 'text', autoComplete: 'name' },
   { key: 'address', label: 'Địa chỉ giao hàng', placeholder: 'Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành', type: 'text', autoComplete: 'street-address' },
   { key: 'phone', label: 'Số điện thoại', placeholder: 'Ví dụ: 0912345678', type: 'tel', autoComplete: 'tel' },
-  { key: 'email', label: 'Email', placeholder: 'Để nhận thông báo về đơn hàng', type: 'email', autoComplete: 'email' },
 ];
 
 export function ShippingForm({ value, errors, onChange, hasSavedAddress, isDefault, saving, onSetDefault }: Props) {

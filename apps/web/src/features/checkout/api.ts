@@ -1,4 +1,10 @@
-import type { AddressForm, CheckoutData, CreateOrderInput, CreateOrderResult } from './types';
+import type {
+  AddressForm,
+  CheckoutData,
+  CreateOrderInput,
+  CreateOrderResult,
+  QrInfo,
+} from './types';
 import { apiRequest } from '@/lib/api-request';
 
 interface CheckoutApiItem {
@@ -7,6 +13,8 @@ interface CheckoutApiItem {
   variantName: string;
   unitPrice: number;
   quantity: number;
+  available: number | null;
+  purchasable: boolean;
 }
 
 interface CheckoutApiResponse {
@@ -44,13 +52,14 @@ export async function getCheckoutData(): Promise<CheckoutData> {
           : item.productName,
       unitPrice: item.unitPrice,
       quantity: item.quantity,
+      available: item.available,
+      purchasable: item.purchasable,
     })),
     address: data.address
       ? {
           fullName: data.address.recipientName,
           address: data.address.address,
           phone: data.address.phone,
-          email: data.profile.email,
         }
       : null,
     vouchers: data.vouchers.map((voucher) => ({
@@ -70,7 +79,14 @@ export async function getCheckoutData(): Promise<CheckoutData> {
 }
 
 export const saveDefaultAddress = (a: AddressForm) =>
-  apiRequest<void>('/users/me/addresses/default', { method: 'PUT', body: JSON.stringify(a) });
+  apiRequest<void>('/users/me/addresses/default', {
+    method: 'PUT',
+    body: JSON.stringify({
+      recipientName: a.fullName,
+      phone: a.phone,
+      address: a.address,
+    }),
+  });
 
 export async function createOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
   const order = await apiRequest<{ id: string }>('/orders', {
@@ -85,4 +101,24 @@ export function createZaloPayPayment(orderId: string): Promise<{ orderUrl: strin
     `/payments/zalopay/orders/${encodeURIComponent(orderId)}`,
     { method: 'POST' },
   );
+}
+
+export async function getBankTransferQr(orderId: string): Promise<QrInfo> {
+  const payment = await apiRequest<{
+    method: string;
+    amount: number;
+    instruction: {
+      qrUrl?: string;
+      transferContent?: string;
+    } | null;
+  }>(`/payments/orders/${encodeURIComponent(orderId)}`);
+  const { qrUrl, transferContent } = payment.instruction ?? {};
+  if (payment.method !== 'BANK_TRANSFER' || !qrUrl || !transferContent) {
+    throw new Error('Chưa lấy được thông tin QR chuyển khoản cho đơn hàng.');
+  }
+  return {
+    imageUrl: qrUrl,
+    amount: payment.amount,
+    transferNote: transferContent,
+  };
 }

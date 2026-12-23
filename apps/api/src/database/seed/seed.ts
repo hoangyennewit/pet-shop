@@ -9,7 +9,7 @@ import { Payment } from '../../modules/payment/entities/payment.entity.js';
 import { PaymentMethod, PaymentStatus } from '../../modules/payment/entities/payment.enums.js';
 import { syncCatalogDimensions, syncVariantInventory } from '../catalog-sync.js';
 import { Notification } from '../entities.js';
-import { CATEGORIES, DEMO_ORDERS, PRODUCTS, sectionsFor } from './seed-data.js';
+import { CATEGORIES, DEMO_ORDERS, DEMO_PROMOTIONS, PRODUCTS, sectionsFor } from './seed-data.js';
 
 const DANANG = { lat: 16.0544, lng: 108.2022, address: '254 Nguyễn Văn Linh, Phường Vĩnh Trung, Quận Thanh Khê, Đà Nẵng' };
 const COURIER = { lat: 16.0679, lng: 108.2208, label: 'Bưu cục Hải Châu, Đà Nẵng' };
@@ -57,6 +57,40 @@ async function seedCatalog(ds: EntityManager): Promise<void> {
       if (!v) await syncVariantInventory(ds, saved.id);
     }
   }
+}
+
+async function seedPromotions(ds: EntityManager): Promise<void> {
+  const values = DEMO_PROMOTIONS.flatMap((promotion) => [
+    promotion.code,
+    promotion.name,
+    promotion.type,
+    promotion.value,
+    promotion.maxDiscount,
+    promotion.minOrder,
+  ]);
+  const placeholders = DEMO_PROMOTIONS.map((_, index) => {
+    const offset = index * 6;
+    return `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, NULL, NOW(), NOW() + INTERVAL '1 year', TRUE)`;
+  }).join(', ');
+
+  await ds.query(
+    `INSERT INTO promotions (
+       code, name, discount_type, discount_value, max_discount_amount,
+       min_order_value, usage_limit, start_at, end_at, is_active
+     )
+     VALUES ${placeholders}
+     ON CONFLICT (code) DO UPDATE SET
+       name = EXCLUDED.name,
+       discount_type = EXCLUDED.discount_type,
+       discount_value = EXCLUDED.discount_value,
+       max_discount_amount = EXCLUDED.max_discount_amount,
+       min_order_value = EXCLUDED.min_order_value,
+       usage_limit = NULL,
+       start_at = EXCLUDED.start_at,
+       end_at = EXCLUDED.end_at,
+       is_active = TRUE`,
+    values,
+  );
 }
 
 async function seedDemoOrders(ds: DataSource, customer: User): Promise<void> {
@@ -177,6 +211,7 @@ async function main(): Promise<void> {
     await upsertUser(ds, { email: 'admin@pawjoy.vn', fullName: 'Quản trị PawJoy', phone: null, password: adminPassword, role: 'admin' });
     await ds.transaction((m) => seedCatalog(m));
     if (!env.isProduction) {
+      await ds.transaction((m) => seedPromotions(m));
       const customer = await upsertUser(ds, { email: 'khach@pawjoy.vn', fullName: 'Nguyễn Minh Anh', phone: '0905123456', password: 'Khach@12345', role: 'customer' });
       await seedDemoOrders(ds, customer);
     }

@@ -2,7 +2,12 @@
 
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { createOrder, createZaloPayPayment, saveDefaultAddress } from '../api';
+import {
+  createOrder,
+  createZaloPayPayment,
+  getBankTransferQr,
+  saveDefaultAddress,
+} from '../api';
 import type {
   AddressForm,
   CheckoutData,
@@ -13,10 +18,10 @@ import type {
 import { calcTotals } from '../utils/calc-totals';
 import { validateAddress, type AddressErrors } from '../utils/validate-address';
 
-const EMPTY: AddressForm = { fullName: '', address: '', phone: '', email: '' };
+const EMPTY: AddressForm = { fullName: '', address: '', phone: '' };
 
 const sameAddress = (a: AddressForm, b: AddressForm | null) =>
-  !!b && a.fullName === b.fullName && a.address === b.address && a.phone === b.phone && a.email === b.email;
+  !!b && a.fullName === b.fullName && a.address === b.address && a.phone === b.phone;
 
 export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
   const router = useRouter();
@@ -34,6 +39,11 @@ export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
   const totals = useMemo(
     () => calcTotals(data.items, data.shippingFee, vouchers),
     [data.items, data.shippingFee, vouchers],
+  );
+  const unavailableItems = data.items.filter(
+    (item) =>
+      !item.purchasable ||
+      (item.available !== null && item.quantity > item.available),
   );
 
   const updateAddress = (patch: Partial<AddressForm>) => {
@@ -59,12 +69,17 @@ export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
   };
 
   const placeOrder = async () => {
+    if (unavailableItems.length > 0) {
+      setMessage('Có sản phẩm đã hết hàng hoặc không đủ số lượng. Vui lòng kiểm tra lại giỏ hàng.');
+      return;
+    }
     const e = validateAddress(form);
     setErrors(e);
     if (Object.keys(e).length) return;
 
     setSubmitting(true);
     setMessage(null);
+    let createdOrderId: string | null = null;
     try {
       const promotion = vouchers.shop ?? vouchers.system ?? vouchers.shipping;
       const result = await createOrder({
@@ -76,6 +91,7 @@ export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
         paymentMethod: payment,
         ...(promotion ? { promotionCode: promotion.code } : {}),
       });
+      createdOrderId = result.orderId;
       setOrderId(result.orderId);
       onOrderCreated();
 
@@ -85,15 +101,19 @@ export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
         return;
       }
 
-      if (result.paymentUrl) window.location.assign(result.paymentUrl);
-      else if (result.qr) {
-        setQr(result.qr);
-      } else {
-        setMessage('Đặt hàng thành công! Đang chuyển về trang chủ...');
-        window.setTimeout(() => router.replace('/'), 2000);
+      if (payment === 'BANK_TRANSFER') {
+        setQr(await getBankTransferQr(result.orderId));
+        return;
       }
+
+      router.push(`/account/orders/${result.orderId}`);
     } catch (err) {
-      setMessage((err as Error).message);
+      const detail = err instanceof Error ? err.message : 'Vui lòng thử lại.';
+      setMessage(
+        createdOrderId
+          ? `Đơn hàng đã được tạo nhưng chưa hoàn tất thao tác thanh toán. ${detail} Vui lòng mở chi tiết đơn hàng để tiếp tục.`
+          : detail,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -107,7 +127,8 @@ export function useCheckout(data: CheckoutData, onOrderCreated: () => void) {
     vouchers, setVouchers,
     payment, setPayment,
     totals, placeOrder, submitting, message, orderId,
+    unavailableItems,
     qr, closeQr: () => setQr(null),
-    goToOrder: () => orderId && router.push(`/orders/${orderId}`),
+    goToOrder: () => orderId && router.push(`/account/orders/${orderId}`),
   };
 }

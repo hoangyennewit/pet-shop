@@ -26,7 +26,8 @@ Migration chạy tự động khi API khởi động (`MIGRATIONS_RUN=true`). Kh
 | Khách | khach@pawjoy.vn | `Khach@12345` |
 
 Khách demo có 6 đơn đủ trạng thái; đơn đang giao có vị trí shipper và điểm giao ở Đà Nẵng.
-Seed ở production: bắt buộc đặt `SEED_ADMIN_PASSWORD`, không tạo khách/đơn demo.
+Seed dev cũng tạo 10 mã miễn phí vận chuyển (`SHIPFREE01`-`SHIPFREE10`) và 10 mã giảm giá hệ thống (`PAWJOY5`, `PAWJOY10`, `PAWJOY15`, `PAWJOY20`, `PAWJOY25`, `DOG50K`, `CAT80K`, `PET100K`, `WOOF12`, `MEOW10`); mã không giới hạn lượt dùng và có hiệu lực một năm kể từ lần seed gần nhất.
+Seed ở production: bắt buộc đặt `SEED_ADMIN_PASSWORD`, không tạo khách, đơn demo hoặc mã giảm giá demo.
 
 ## Kiểm thử
 

@@ -32,6 +32,9 @@ export function QrPaymentDialog({ qr, onClose, onDone }: Props) {
           <p className="mt-2 text-sm text-slate-600">
             Nội dung chuyển khoản: <strong className="text-[#12224b]">{qr.transferNote}</strong>
           </p>
+          <p className="mt-2 text-xs text-slate-500">
+            Trạng thái đơn sẽ cập nhật sau khi cửa hàng nhận được xác nhận thanh toán.
+          </p>
 
           <div className="mt-5 flex gap-2">
             <button
@@ -46,7 +49,7 @@ export function QrPaymentDialog({ qr, onClose, onDone }: Props) {
               onClick={onDone}
               className="h-11 flex-1 rounded-xl bg-[#e8260a] text-sm font-bold text-white"
             >
-              Tôi đã chuyển khoản
+              Xem đơn hàng
             </button>
           </div>
         </div>
