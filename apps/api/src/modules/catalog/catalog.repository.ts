@@ -13,9 +13,40 @@ export interface CatalogRow {
   itemCount: number;
 }
 
+export interface ProductFacetsRow {
+  id: string;
+  categorySlug: string;
+  ageStageSlugs: string[] | null;
+  usageNeedGroups: string[] | null;
+}
+
 @Injectable()
 export class CatalogRepository {
   constructor(private readonly dataSource: DataSource) {}
+
+  findProductFacets(ids: string[]): Promise<ProductFacetsRow[]> {
+    return this.dataSource.manager.query<ProductFacetsRow[]>(
+      `SELECT p.id::text AS id, c.slug AS "categorySlug",
+              ages.slugs AS "ageStageSlugs",
+              needs.groups AS "usageNeedGroups"
+         FROM products p
+         JOIN categories c ON c.id = p."categoryId"
+         LEFT JOIN LATERAL (
+           SELECT array_agg(ast.slug ORDER BY ast.sort_order) AS slugs
+             FROM product_age_stages pas
+             JOIN age_stages ast ON ast.id = pas.age_stage_id
+            WHERE pas.product_id = p.id
+         ) ages ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT array_agg(DISTINCT un.need_group ORDER BY un.need_group) AS groups
+             FROM product_usage_needs pun
+             JOIN usage_needs un ON un.id = pun.usage_need_id
+            WHERE pun.product_id = p.id AND un.need_group IS NOT NULL
+         ) needs ON TRUE
+        WHERE p.id = ANY($1::uuid[])`,
+      [ids],
+    );
+  }
 
   findCategories(): Promise<CatalogRow[]> {
     return this.dataSource.manager.query<CatalogRow[]>(

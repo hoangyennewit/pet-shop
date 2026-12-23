@@ -2,39 +2,28 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ProductDto } from "@pet-shop/shared";
 import { useAuth } from "@/context/AuthContext";
-import { useCart } from "@/context/CartContext";
 import { Footer } from "@/components/Footer";
 import { PromoBannerCarousel } from "@/components/PromoBannerCarousel";
 import { HeroFinder, type FinderFilters } from "@/components/HeroFinder";
-import { ProductCard } from "@/components/ProductCard";
+import { ProductCard } from "@/features/catalog/components/ProductCard";
 import { CategoryIconSvg } from "@/components/Icons";
-import type { Product } from "@/features/products/types";
 import { getProducts } from "@/features/products/api";
 import PawJoyChatbot from '@/components/PawJoyChatbot';
 import SupportChatWidget from '@/components/SupportChatWidget';
-import { SHIPPING_CARRIERS, SHIPPING_ZONES, ShippingCarrierId } from "@/lib/pricing";
+import { buildShopUrl } from "@/features/catalog/lib";
 
 export default function HomePage() {
   const router = useRouter();
   const { user, hydrated } = useAuth();
-  const {
-    shippingZoneId,
-    carrier,
-    appliedCoupon,
-    availableCoupons,
-    availableCouponsError,
-    setShippingZoneId,
-    setCarrier,
-    applyCoupon,
-  } = useCart();
   const [petTab, setPetTab] = useState<"dog" | "cat">("dog");
   const [filters, setFilters] = useState<FinderFilters>({
     petType: "ALL",
     ageStage: "ALL",
     usageNeed: "ALL",
   });
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<ProductDto[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState<string | null>(null);
 
@@ -73,11 +62,9 @@ export default function HomePage() {
 
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
-      if (p.status !== "ACTIVE") return false;
       if (
         filters.petType !== "ALL" &&
-        p.petType !== filters.petType &&
-        p.petType !== "Chó & Mèo"
+        p.species !== (filters.petType === "Mèo" ? "cat" : "dog")
       ) {
         return false;
       }
@@ -96,17 +83,16 @@ export default function HomePage() {
   }, [products, filters]);
 
   const activeCategories = useMemo(() => {
-    const petType = petTab === "dog" ? "Chó" : "Mèo";
-    const categoryNames = new Set(
-      products
-        .filter((product) => product.petType === petType || product.petType === "Chó & Mèo")
-        .map((product) => product.category),
-    );
-
-    return Array.from(categoryNames, (label) => ({
-      id: `${petTab}-${label}`,
-      label,
-    }));
+    const categories = new Map<string, { id: string; slug: string; label: string }>();
+    for (const product of products) {
+      if (product.species !== petTab) continue;
+      categories.set(product.category.slug, {
+        id: product.category.id,
+        slug: product.category.slug,
+        label: product.category.name,
+      });
+    }
+    return Array.from(categories.values());
   }, [petTab, products]);
 
   const hasActiveFilters =
@@ -145,9 +131,7 @@ export default function HomePage() {
             </div>
             <button
               type="button"
-              onClick={() =>
-                setFilters({ petType: "ALL", ageStage: "ALL", usageNeed: "ALL" })
-              }
+              onClick={() => router.push("/shop")}
               className="rounded-xl border border-orange-300 px-4 py-2 text-sm font-semibold text-orange-500 transition hover:bg-orange-50"
             >
               Xem tất cả danh mục
@@ -162,11 +146,9 @@ export default function HomePage() {
                   key={cat.id}
                   type="button"
                   onClick={() =>
-                    setFilters({
-                      petType: petTab === "dog" ? "Chó" : "Mèo",
-                      ageStage: "ALL",
-                      usageNeed: "ALL",
-                    })
+                    router.push(
+                      buildShopUrl({ species: petTab, category: cat.slug }),
+                    )
                   }
                   className="group flex flex-col items-center gap-3 text-center"
                 >
@@ -242,91 +224,11 @@ export default function HomePage() {
             ) : (
               <button
                 type="button"
+                onClick={() => router.push("/shop")}
                 className="rounded-xl border border-orange-300 px-4 py-2 text-sm font-semibold text-orange-500 transition hover:bg-orange-50"
               >
                 Xem tất cả sản phẩm
               </button>
-            )}
-          </div>
-
-          {/* Thanh chọn địa chỉ nhận hàng, vận chuyển & voucher đồng bộ toàn trang */}
-          <div className="rounded-2xl border border-orange-100 bg-orange-50/60 p-4">
-            <div className="grid gap-3 md:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-gray-700">
-                  📍 Địa chỉ nhận hàng (tính phí vận chuyển)
-                </label>
-                <select
-                  value={shippingZoneId ?? ""}
-                  onChange={(e) => setShippingZoneId(e.target.value || null)}
-                  className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
-                >
-                  <option value="">
-                    Chưa chọn địa chỉ (phí ship tạm tính 30.000đ)
-                  </option>
-                  {SHIPPING_ZONES.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.label} — Tiêu chuẩn {z.standardFee.toLocaleString("vi-VN")}đ
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-gray-700">
-                  🚚 Đơn vị vận chuyển
-                </label>
-                <select
-                  value={carrier}
-                  onChange={(e) =>
-                    setCarrier(e.target.value as ShippingCarrierId)
-                  }
-                  className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
-                >
-                  {SHIPPING_CARRIERS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-gray-700">
-                  🎟️ Voucher áp dụng (chỉ trừ khi đủ điều kiện)
-                </label>
-                <select
-                  value={appliedCoupon?.code ?? ""}
-                  onChange={(e) => {
-                    const code = e.target.value;
-                    const found =
-                      availableCoupons.find((c) => c.code === code) ?? null;
-                    applyCoupon(found);
-                  }}
-                  className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-orange-500"
-                >
-                  <option value="">Không áp dụng voucher</option>
-                  {availableCoupons.map((c) => (
-                    <option key={c.id} value={c.code}>
-                      {c.code} — {c.title}
-                    </option>
-                  ))}
-                </select>
-                {availableCouponsError && (
-                  <p role="alert" className="mt-1 text-xs text-red-600">
-                    {availableCouponsError}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {!shippingZoneId && (
-              <p className="mt-2 text-xs font-medium text-amber-800">
-                * Bạn chưa chọn địa chỉ nhận hàng: giá trên thẻ đang bao gồm{" "}
-                <strong>phí vận chuyển tạm tính</strong>. Nhấn vào giá hoặc biểu
-                tượng <strong>ⓘ</strong> trên từng sản phẩm để xem chi tiết cấu
-                thành giá.
-              </p>
             )}
           </div>
 

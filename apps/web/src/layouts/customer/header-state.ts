@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth } from '@/context/AuthContext';
+import { useCart } from '@/features/cart/CartProvider';
 
 export type UserRole = 'CUSTOMER' | 'STAFF' | 'ADMIN';
 
@@ -27,6 +28,5 @@ export function useHeaderSession(): HeaderSession {
 }
 
 export function useCartCount(): number {
-  // TODO: return useCart().items.reduce((sum, item) => sum + item.quantity, 0);
-  return 0;
+  return useCart().count;
 }

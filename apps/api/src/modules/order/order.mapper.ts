@@ -18,6 +18,7 @@ export function toOrderDto(o: Order, withCustomer = false): OrderDto {
       productSlug: i.productSlug,
       productName: i.productName,
       emoji: i.emoji,
+      image: i.thumbnailUrl,
       variantLabel: i.variantLabel,
       quantity: i.quantity,
       unitPrice: i.unitPrice,
@@ -56,6 +57,7 @@ export function toOrderSummaryDto(o: Order, withCustomer = false): OrderSummaryD
     firstItem: {
       productName: first?.productName ?? '',
       emoji: first?.emoji ?? '',
+      image: first?.thumbnailUrl ?? null,
       productSlug: first?.productSlug ?? '',
       quantity: first?.quantity ?? 0,
       unitPrice: first?.unitPrice ?? 0,

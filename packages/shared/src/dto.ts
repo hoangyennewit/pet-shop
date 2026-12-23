@@ -46,6 +46,8 @@ export interface CategoryDto {
   name: string;
   emoji: string;
   description: string;
+  parentId: string | null;
+  active: boolean;
 }
 
 export interface ProductVariantDto {
@@ -70,6 +72,8 @@ export interface ProductDto {
   type: ProductType;
   species: Species;
   category: CategoryDto;
+  ageStage: string | null;
+  usageNeed: string | null;
   emoji: string;
   /** Danh sách URL ảnh; rỗng thì giao diện dùng emoji. */
   images: string[];
@@ -83,6 +87,7 @@ export interface OrderItemDto {
   productSlug: string;
   productName: string;
   emoji: string;
+  image: string | null;
   variantLabel: string;
   quantity: number;
   unitPrice: number;
@@ -133,7 +138,7 @@ export interface OrderSummaryDto {
   status: OrderStatus;
   total: number;
   itemCount: number;
-  firstItem: { productName: string; emoji: string; productSlug: string; quantity: number; unitPrice: number };
+  firstItem: { productName: string; emoji: string; image: string | null; productSlug: string; quantity: number; unitPrice: number };
   createdAt: string;
   customer?: { id: string; fullName: string };
 }

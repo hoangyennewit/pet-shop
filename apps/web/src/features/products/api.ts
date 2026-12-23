@@ -1,23 +1,23 @@
-import type { Product } from "@/features/products/types";
-import { API_URL } from "@/lib/config";
+import type { ProductDto } from "@pet-shop/shared";
+import { catalogApi } from "@/lib/api/endpoints";
 
 export async function getProducts(
   signal?: AbortSignal,
-  includeHidden = false,
-): Promise<Product[]> {
-  if (!API_URL) {
-    throw new Error("Chưa cấu hình địa chỉ API.");
-  }
+): Promise<ProductDto[]> {
+  const products: ProductDto[] = [];
+  const pageSize = 100;
+  let page = 1;
+  let totalPages = 1;
 
-  const query = includeHidden ? "?includeHidden=true" : "";
-  const response = await fetch(`${API_URL.replace(/\/$/, "")}/catalog/products${query}`, {
-    signal,
-    cache: "no-store",
-  });
+  do {
+    const result = await catalogApi.products(
+      { page, pageSize },
+      { signal },
+    );
+    products.push(...result.items);
+    totalPages = result.totalPages;
+    page += 1;
+  } while (page <= totalPages);
 
-  if (!response.ok) {
-    throw new Error("Không thể tải danh sách sản phẩm.");
-  }
-
-  return (await response.json()) as Product[];
+  return products;
 }

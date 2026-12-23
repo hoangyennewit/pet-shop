@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { ProductRepository } from './product.repository.js';
 import type { ProductRow } from './interfaces/product-row.interface.js';
+import { getAgeStageLabel, getUsageNeedLabel } from './product-taxonomy.js';
 
 type PetType = 'Chó' | 'Mèo' | 'Chó & Mèo' | 'Khác';
-type AgeStage = 'Nhỏ (< 1 tuổi)' | 'Trưởng thành' | 'Lớn tuổi' | 'Mọi độ tuổi';
-type UsageNeed = 'Dinh dưỡng' | 'Vệ sinh' | 'Đồ chơi' | 'Phụ kiện';
 type CategoryColor = 'orange' | 'purple' | 'blue' | 'teal' | 'amber';
 
 @Injectable()
@@ -28,8 +27,8 @@ export class ProductService {
       categoryColor: this.getCategoryColor(petType),
       brand: row.brand ?? 'Thương hiệu khác',
       petType,
-      ageStage: this.getAgeStage(row.ageStageSlugs),
-      usageNeed: this.getUsageNeed(row),
+      ageStage: getAgeStageLabel(row.ageStageSlugs),
+      usageNeed: getUsageNeedLabel(row.usageNeedGroups, row.categorySlug),
       price: Number(row.price),
       ...(row.originalPrice ? { originalPrice: Number(row.originalPrice) } : {}),
       stock: row.stock,
@@ -49,27 +48,6 @@ export class ProductService {
     if (hasDog) return 'Chó';
     if (hasCat) return 'Mèo';
     return 'Khác';
-  }
-
-  private getAgeStage(slugs: string[] | null): AgeStage {
-    if (!slugs?.length || slugs.includes('moi-lua-tuoi')) return 'Mọi độ tuổi';
-    if (slugs.includes('con-non')) return 'Nhỏ (< 1 tuổi)';
-    if (slugs.includes('truong-thanh')) return 'Trưởng thành';
-    return 'Lớn tuổi';
-  }
-
-  private getUsageNeed(row: ProductRow): UsageNeed {
-    const groups = row.usageNeedGroups ?? [];
-    if (groups.includes('Dinh dưỡng')) return 'Dinh dưỡng';
-    if (groups.includes('Vệ sinh')) return 'Vệ sinh';
-    if (groups.some((group) => group.toLocaleLowerCase('vi').includes('vui chơi'))) {
-      return 'Đồ chơi';
-    }
-
-    if (/thuc-an|pate|banh-thuong/.test(row.categorySlug)) return 'Dinh dưỡng';
-    if (/ve-sinh|cat-ve-sinh|sua-tam/.test(row.categorySlug)) return 'Vệ sinh';
-    if (/do-choi/.test(row.categorySlug)) return 'Đồ chơi';
-    return 'Phụ kiện';
   }
 
   private getCategoryColor(petType: PetType): CategoryColor {

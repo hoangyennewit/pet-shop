@@ -18,8 +18,15 @@ import {
   paginated,
 } from '../../common/utils/pagination.js';
 import { Category, Product } from '../../database/entities.js';
+import {
+  getAgeStageLabel,
+  getUsageNeedLabel,
+} from '../product/product-taxonomy.js';
 
-import { CatalogRepository } from './catalog.repository.js';
+import {
+  CatalogRepository,
+  type ProductFacetsRow,
+} from './catalog.repository.js';
 
 export const productQuerySchema = pageQuerySchema.extend({
   species: z.enum(SPECIES).optional(),
@@ -176,7 +183,8 @@ export class CatalogService {
       );
     }
 
-    return toProductDto(product);
+    const [facets] = await this.catalog.findProductFacets([product.id]);
+    return toProductDto(product, facets);
   }
 
   // ───────────────── Sản phẩm liên quan ─────────────────
@@ -238,6 +246,12 @@ export class CatalogService {
         variants: true,
       },
     });
+    const facetsById = new Map(
+      (await this.catalog.findProductFacets(ids)).map((facets) => [
+        facets.id,
+        facets,
+      ]),
+    );
 
     const byId = new Map(
       found.map((product) => [product.id, product]),
@@ -246,7 +260,8 @@ export class CatalogService {
     // Bảo toàn thứ tự đã sắp xếp từ truy vấn ban đầu.
     return ids.flatMap((id) => {
       const product = byId.get(id);
-      return product ? [toProductDto(product)] : [];
+      const facets = facetsById.get(id);
+      return product ? [toProductDto(product, facets)] : [];
     });
   }
 }
@@ -259,9 +274,14 @@ const toCategoryDto = (category: Category): CategoryDto => ({
   name: category.name,
   emoji: category.emoji,
   description: category.description,
+  parentId: category.parentId,
+  active: category.active,
 });
 
-export function toProductDto(product: Product): ProductDto {
+export function toProductDto(
+  product: Product,
+  facets?: ProductFacetsRow,
+): ProductDto {
   const variants = [...product.variants]
     .sort(
       (a, b) =>
@@ -284,6 +304,10 @@ export function toProductDto(product: Product): ProductDto {
     type: product.type,
     species: product.species,
     category: toCategoryDto(product.category),
+    ageStage: facets ? getAgeStageLabel(facets.ageStageSlugs) : null,
+    usageNeed: facets
+      ? getUsageNeedLabel(facets.usageNeedGroups, facets.categorySlug)
+      : null,
     emoji: product.emoji,
     images: product.images,
     sections: product.sections,
